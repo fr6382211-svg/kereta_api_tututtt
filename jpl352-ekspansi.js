@@ -6,6 +6,7 @@
   const defaultStats = {
     totalKereta: 0,
     totalKLB: 0,
+    totalVVIP: 0,
     totalPenerobosDicegah: 0,
     totalGangguanDiperbaiki: 0,
     totalMogokSelesai: 0,
@@ -13,6 +14,15 @@
     rekorEndlessSkor: 0,
     bukaSemua: false
   };
+
+  function hitungPangkat(s) {
+    const n = s.totalKereta || 0;
+    if (n >= 150) return 'Kepala Pos JPL 352';
+    if (n >= 70) return 'Pengawas Perlintasan';
+    if (n >= 30) return 'PJL Senior';
+    if (n >= 10) return 'PJL Muda';
+    return 'PJL Magang';
+  }
 
   let stats = Object.assign({}, defaultStats, JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
   const simpanStats = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
@@ -150,6 +160,23 @@
       background: #c4231c !important;
       color: #fff !important;
     }
+    #eks-senter {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 248, 220, 0.22) 0%, rgba(255, 248, 220, 0.08) 22%, rgba(0, 0, 0, 0) 52%);
+      mix-blend-mode: screen;
+      display: none;
+    }
+    #eks-padam {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 2;
+      background: rgba(5, 8, 12, 0.42);
+      display: none;
+    }
   `;
   document.head.appendChild(style);
 
@@ -159,8 +186,14 @@
   eksHud.id = 'eks-hud';
   const eksShortcut = document.createElement('div');
   eksShortcut.id = 'eks-shortcut';
-  eksShortcut.innerHTML = '<b>F</b> Peluit &nbsp;|&nbsp; <b>R</b> Reset Panel &nbsp;|&nbsp; <b>Q</b> Semboyan 3 &nbsp;|&nbsp; <b>Tab</b> Jadwal';
+  eksShortcut.innerHTML = '<b>F</b> Peluit &nbsp;|&nbsp; <b>G</b> TOA &nbsp;|&nbsp; <b>L</b> Senter &nbsp;|&nbsp; <b>R</b> Reset/Genset &nbsp;|&nbsp; <b>Q</b> Semboyan 3 &nbsp;|&nbsp; <b>Tab</b> Jadwal';
+  const eksSenter = document.createElement('div');
+  eksSenter.id = 'eks-senter';
+  const eksPadam = document.createElement('div');
+  eksPadam.id = 'eks-padam';
   if (hudEl) {
+    hudEl.appendChild(eksPadam);
+    hudEl.appendChild(eksSenter);
     hudEl.appendChild(eksHud);
     hudEl.appendChild(eksShortcut);
   }
@@ -224,8 +257,10 @@
     nextGangguanT: 110,
     nextPenerobosT: 75,
     nextCuacaT: 180,
-    gangguan: null, // null | { tipe: 'sirine' | 'palang', t: number }
+    gangguan: null, // null | { tipe: 'sirine' | 'palang' | 'pln', t: number }
     penerobosAktif: null, // { k, t }
+    senterNyala: false,
+    toaCooldown: 0,
     kaLewatSesi: 0,
     klbSesi: 0,
     penerobosSesi: 0,
@@ -234,22 +269,25 @@
     countedMogok: new Set()
   };
 
-  function buatDataKA(tSec, isKLB = false, isCepat = false) {
+  function buatDataKA(tSec, isKLB = false, isCepat = false, isVVIP = false) {
     const arah = Math.random() < 0.5 ? 1 : -1;
+    if (isVVIP) {
+      return [tSec, 'eksekutif', arah, 'KA VVIP 01', 'KLB Kepresidenan ★', 0, true, false, true];
+    }
     if (isCepat) {
       const [jenis, nama, minNo, maxNo] = KA_SUPER_CEPAT[(Math.random() * KA_SUPER_CEPAT.length) | 0];
       const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
-      return [tSec, jenis, arah, no, `${nama} ⚡`, 0, false, true];
+      return [tSec, jenis, arah, no, `${nama} ⚡`, 0, false, true, false];
     }
     if (isKLB) {
       const [jenis, nama] = KLB_NAMA[(Math.random() * KLB_NAMA.length) | 0];
       const no = `KLB ${101 + ((Math.random() * 89) | 0)}`;
-      return [tSec, jenis, arah, no, nama, 0, true, false];
+      return [tSec, jenis, arah, no, nama, 0, true, false, false];
     }
     const [jenis, nama, minNo, maxNo] = NAMA_KA[(Math.random() * NAMA_KA.length) | 0];
     const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
     const telat = Math.random() < 0.22 ? 20 + ((Math.random() * 40) | 0) : 0;
-    return [tSec, jenis, arah, no, nama, telat, false, false];
+    return [tSec, jenis, arah, no, nama, telat, false, false, false];
   }
 
   function intervalKA(freq) {
@@ -259,8 +297,8 @@
     return 72 + Math.random() * 36;                         // ~6-8 KA / jam
   }
 
-  function tambahKeretaDinamis(game, tSec, isKLB = false, isCepat = false) {
-    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isKLB, isCepat);
+  function tambahKeretaDinamis(game, tSec, isKLB = false, isCepat = false, isVVIP = false) {
+    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isKLB, isCepat, isVVIP);
     const id = `eks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const entry = {
       id,
@@ -268,10 +306,11 @@
       jenis,
       arah,
       no,
-      nama: isKLB ? `${nama} [KLB]` : nama,
+      nama: isKLB && !isVVIP ? `${nama} [KLB]` : nama,
       telat,
       klb: isKLB,
       cepat: isCepat,
+      vvip: isVVIP,
       jamTulis: formatJam(game.S.jam + ((t - telat) * 6) / 3600),
       f: {},
       n: { telepon: 0, tutup: 0, buka: 0, sikap: 0, catat: 0 }
@@ -283,12 +322,15 @@
     } catch (_) {}
 
     // Peluang mogok acak pada kereta ini (di mode Endless atau Shift Padat)
-    if (state.endlessConfig.eventAcak && Math.random() < 0.24) {
+    if (state.endlessConfig.eventAcak && !isVVIP && Math.random() < 0.24) {
       const tipeMogok = ['motor', 'mpv', 'truk'][(Math.random() * 3) | 0];
       game.mg.push({ r: entry, j: tipeMogok, st: 0 });
     }
 
-    if (isKLB) {
+    if (isVVIP) {
+      game.radio(`PERHATIAN KHUSUS JPL 352! ${entry.no} melintas langsung dari arah ${arah > 0 ? 'barat' : 'timur'}! Tutup palang lebih awal dan petugas wajib sikap sempurna Semboyan 1 di depan pos!`);
+      game.ui.pesan(`★ KA VVIP MENDADAK dari ${arah > 0 ? 'Barat' : 'Timur'}! Pengamanan ekstra ketat!`, 7, 'buruk');
+    } else if (isKLB) {
       state.klbSesi++;
       stats.totalKLB++;
       simpanStats();
@@ -302,6 +344,10 @@
     state.modeEndless = isEndless;
     state.gangguan = null;
     state.penerobosAktif = null;
+    state.senterNyala = false;
+    state.toaCooldown = 0;
+    if (eksSenter) eksSenter.style.display = 'none';
+    if (eksPadam) eksPadam.style.display = 'none';
     state.kaLewatSesi = 0;
     state.klbSesi = 0;
     state.penerobosSesi = 0;
@@ -511,14 +557,32 @@
       if (!this.jalan || !this.S) return;
 
       if (peluitCooldown > 0) peluitCooldown -= dt;
+      if (state.toaCooldown > 0) state.toaCooldown -= dt;
 
-      // Hitung statistik kereta lewat, boost Kereta Super Cepat, & mogok selesai
+      // Efek getaran kamera realistis saat kereta berat / cepat melintas tepat di depan pos
+      let getar = 0;
+      for (const r of this.R) {
+        if (r.k && r.k.diJalan && r.k.v > 5) {
+          const distRel = Math.abs(this.pemain.p.z - r.k.z);
+          if (distRel < 16) {
+            const faktor = (1 - distRel / 16) * (r.cepat ? 0.032 : r.jenis === 'barang' ? 0.022 : 0.012);
+            getar = Math.max(getar, faktor);
+          }
+        }
+      }
+      if (getar > 0 && UJI.cam) {
+        UJI.cam.position.x += (Math.random() - 0.5) * getar;
+        UJI.cam.position.y += (Math.random() - 0.5) * getar;
+      }
+
+      // Hitung statistik kereta lewat, boost Kereta Super Cepat, KA VVIP, & mogok selesai
       for (const r of this.R) {
         if (r.cepat && r.k && !r.f.selesai) {
           if (!r.f.infoCepat && r.k.d < 1600) {
             r.f.infoCepat = true;
             this.radio(`AWAS JPL 352! ${r.no} ${r.nama.replace(' ⚡', '')} melintas langsung KECEPATAN TINGGI (~210 km/jam) dari arah ${r.arah > 0 ? 'barat' : 'timur'}! Tutup palang SEGERA!`);
             this.ui.pesan(`⚡ KERETA SUPER CEPAT: ${r.no} (~210 km/jam) dari ${r.arah > 0 ? 'Barat' : 'Timur'}!`, 7, 'buruk');
+            this.suara.klakson(r.k, 2.2);
           }
           if (!r.k.rem && r.k.v < 60) {
             r.k.v = 60; // ~216 km/jam!
@@ -528,6 +592,11 @@
           state.countedIds.add(r.id);
           state.kaLewatSesi++;
           stats.totalKereta++;
+          if (r.vvip) {
+            stats.totalVVIP = (stats.totalVVIP || 0) + 1;
+            this.skor.bonus = (this.skor.bonus || 0) + 10;
+            this.ui.pesan('KA VVIP melintas aman! (+10 bonus pengamanan VVIP)', 5, 'baik');
+          }
           if (state.modeEndless && state.kaLewatSesi > stats.rekorEndlessKereta) {
             stats.rekorEndlessKereta = state.kaLewatSesi;
           }
@@ -561,21 +630,26 @@
         }
       }
 
-      // B. Kejadian Acak: Kereta Luar Biasa (KLB) mendadak
+      // B. Kejadian Acak: Kereta Luar Biasa (KLB) atau KA VVIP mendadak
       if (state.endlessConfig.eventAcak && this.t > state.nextKlbT) {
         state.nextKlbT = this.t + (state.modeEndless ? 110 + Math.random() * 90 : 170 + Math.random() * 90);
-        // Pastikan tidak bentrok persis di detik yang sama
         const targetT = this.t + 82;
         const bentrok = this.R.some((r) => Math.abs(r.t - targetT) < 22);
         if (!bentrok) {
-          tambahKeretaDinamis(this, targetT, true);
+          const isVVIP = Math.random() < 0.25;
+          tambahKeretaDinamis(this, targetT, true, false, isVVIP);
         }
       }
 
-      // C. Kejadian Acak: Gangguan Teknis Pos (Sirine padam / Motor palang macet)
+      // C. Kejadian Acak: Gangguan Teknis Pos (Sirine padam / Motor palang macet / Listrik PLN Padam)
       if (state.endlessConfig.eventAcak && !state.gangguan && this.t > state.nextGangguanT) {
         state.nextGangguanT = this.t + 95 + Math.random() * 85;
-        if (this.sirine && Math.random() < 0.55) {
+        const roll = Math.random();
+        if (roll < 0.32) {
+          state.gangguan = { tipe: 'pln', t: 0 };
+          if (eksPadam) eksPadam.style.display = 'block';
+          this.ui.pesan('LISTRIK PLN PADAM! Tekan R untuk menyalakan genset cadangan pos!', 7, 'buruk');
+        } else if (this.sirine && roll < 0.68) {
           state.gangguan = { tipe: 'sirine', t: 0 };
           this.sirine = false;
           this.ui.pesan('GANGGUAN TEKNIS: Sirine mati mendadak! Tekan R untuk reset atau nyalakan lagi!', 7, 'buruk');
@@ -590,6 +664,7 @@
         // Auto-pulih jika terlalu lama (35 detik) agar tidak softlock
         if (state.gangguan.t > 35) {
           state.gangguan = null;
+          if (eksPadam) eksPadam.style.display = 'none';
           this.ui.pesan('Sistem listrik pos pulih otomatis.', 4);
         }
       }
@@ -636,10 +711,12 @@
       const telpStatus = g.telp ? '<span class="eks-badge danger">TELEPON BERDERING (E)</span>' : '';
       const penerobosStatus = state.penerobosAktif ? '<span class="eks-badge danger">PENEROBOS! TIUP PELUIT (F)</span>' : '';
       const mogokAktif = g.mg.some((m) => m.st === 2) ? '<span class="eks-badge danger">KENDARAAN MOGOK DI REL!</span>' : '';
+      const plnStatus = state.gangguan?.tipe === 'pln' ? '<span class="eks-badge danger">PLN PADAM! NYALAKAN GENSET (R)</span>' : '';
+      const vvipAktif = g.R.some((r) => r.vvip && r.k && !r.f.lewat) ? '<span class="eks-badge danger">★ KA VVIP MELINTAS!</span>' : '';
       const cepatAktif = g.R.some((r) => r.cepat && r.k && !r.f.lewat) ? '<span class="eks-badge danger">⚡ KERETA SUPER CEPAT (~210 KM/JAM)</span>' : '';
-      const kaCounter = `<span class="eks-badge">KA Lewat: ${state.kaLewatSesi}${state.modeEndless ? ' (Endless)' : ` / ${g.R.length}`}</span>`;
+      const kaCounter = `<span class="eks-badge">${hitungPangkat(stats)} · KA: ${state.kaLewatSesi}${state.modeEndless ? ' (Endless)' : ` / ${g.R.length}`}</span>`;
 
-      eksHud.innerHTML = palangStatus + sirineStatus + telpStatus + cepatAktif + penerobosStatus + mogokAktif + kaCounter;
+      eksHud.innerHTML = palangStatus + sirineStatus + plnStatus + telpStatus + vvipAktif + cepatAktif + penerobosStatus + mogokAktif + kaCounter;
     }
 
     // 6. Kontrol Keyboard Baru: F (Peluit) & R (Reset Panel)
@@ -664,21 +741,56 @@
         }
       }
 
-      // R: Reset Panel Listrik (memperbaiki gangguan teknis)
+      // G: Pengeras Suara Pos (TOA)
+      if (e.code === 'KeyG' && state.toaCooldown <= 0) {
+        state.toaCooldown = 7;
+        game.radio('PERHATIAN! Kereta api segera melintas. Harap seluruh pengendara berhenti di belakang palang pintu!', 0.95);
+        // Menertibkan kendaraan yang mendekat & mencegah penerobos
+        for (const k of game.lalin.k) {
+          if (!k.mogok && k.s > -32 && k.s < -6) k.v = Math.min(k.v, 2.5);
+        }
+        if (state.penerobosAktif) {
+          state.penerobosAktif.k.v = 0;
+          state.penerobosAktif = null;
+          state.penerobosSesi++;
+          stats.totalPenerobosDicegah++;
+          simpanStats();
+          game.skor.bonus = (game.skor.bonus || 0) + 3;
+          game.ui.pesan('Pengumuman TOA berhasil menertibkan penerobos! (+3 bonus)', 4, 'baik');
+        }
+      }
+
+      // L: Senter Dinas Malam
+      if (e.code === 'KeyL') {
+        state.senterNyala = !state.senterNyala;
+        if (eksSenter) eksSenter.style.display = state.senterNyala ? 'block' : 'none';
+        UJI.suara.klik(1.1);
+        game.ui.pesan(state.senterNyala ? 'Senter dinas dinyalakan.' : 'Senter dinas dimatikan.', 2);
+      }
+
+      // R: Reset Panel Listrik / Nyalakan Genset
       if (e.code === 'KeyR') {
         if (!state.gangguan) {
-          game.ui.pesan('Panel listrik normal, tidak ada gangguan.', 2.5);
+          game.ui.pesan('Panel listrik & genset normal, tidak ada gangguan.', 2.5);
           return;
         }
         const tipe = state.gangguan.tipe;
         state.gangguan = null;
+        if (eksPadam) eksPadam.style.display = 'none';
         state.gangguanSesi++;
         stats.totalGangguanDiperbaiki++;
         simpanStats();
         UJI.suara.klik(1.3);
         if (tipe === 'sirine') game.sirine = true;
-        game.skor.bonus = (game.skor.bonus || 0) + 4;
-        game.ui.pesan(`Panel berhasil di-reset! Gangguan ${tipe} teratasi (+4 bonus).`, 4, 'baik');
+        const bonus = tipe === 'pln' ? 5 : 4;
+        game.skor.bonus = (game.skor.bonus || 0) + bonus;
+        game.ui.pesan(
+          tipe === 'pln'
+            ? `Genset cadangan menyala! Listrik pos kembali normal (+${bonus} bonus).`
+            : `Panel berhasil di-reset! Gangguan ${tipe} teratasi (+${bonus} bonus).`,
+          4,
+          'baik'
+        );
       }
     });
 
@@ -746,13 +858,13 @@
       menuEl.className = '';
       menuEl.innerHTML = `<div class="kartu">
         <h2>Statistik Dinas JPL 352</h2>
-        <p class="sub">Rekam jejak kariermu sebagai Penjaga Perlintasan.</p>
+        <p class="sub">Pangkat Saat Ini: <b style="color:#f2b90c">${hitungPangkat(stats)}</b></p>
         <div class="eks-panel-grid">
           <div class="eks-stat-box"><small>Total Kereta Diamankan</small><strong>${stats.totalKereta}</strong></div>
           <div class="eks-stat-box"><small>Rekor Endless (KA)</small><strong>${stats.rekorEndlessKereta}</strong></div>
-          <div class="eks-stat-box"><small>KLB Mendadak Ditangani</small><strong>${stats.totalKLB}</strong></div>
-          <div class="eks-stat-box"><small>Penerobos Dicegah (Peluit)</small><strong>${stats.totalPenerobosDicegah}</strong></div>
-          <div class="eks-stat-box"><small>Gangguan Panel Diperbaiki</small><strong>${stats.totalGangguanDiperbaiki}</strong></div>
+          <div class="eks-stat-box"><small>KLB & KA VVIP</small><strong>${(stats.totalKLB || 0) + (stats.totalVVIP || 0)}</strong></div>
+          <div class="eks-stat-box"><small>Penerobos Dicegah</small><strong>${stats.totalPenerobosDicegah}</strong></div>
+          <div class="eks-stat-box"><small>Gangguan & Genset</small><strong>${stats.totalGangguanDiperbaiki}</strong></div>
           <div class="eks-stat-box"><small>Kendaraan Mogok Aman</small><strong>${stats.totalMogokSelesai}</strong></div>
         </div>
         <div class="brs">
