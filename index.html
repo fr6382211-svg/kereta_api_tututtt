@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Penjaga Perlintasan - JPL 352</title>
+  <style>
+    :root { --k: #f2b90c; --g: #11161a; --p: #f1efe7; }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--g);
+      color: var(--p);
+      font: 16px/1.5 "Segoe UI", Roboto, Arial, sans-serif;
+      display: grid;
+      place-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    h1 { margin: 0 0 6px; font-size: 32px; font-weight: 800; letter-spacing: -.02em; }
+    p { margin: 0 0 18px; color: #b9beba; }
+    .bar-wrap {
+      width: min(360px, 80vw);
+      height: 8px;
+      background: #2a3238;
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 0 auto 10px;
+    }
+    #prog {
+      width: 0%;
+      height: 100%;
+      background: var(--k);
+      transition: width .15s ease;
+    }
+    #status { font-size: 14px; color: #aeb4b2; font-variant-numeric: tabular-nums; }
+    .err { color: #ff9d90; margin-top: 12px; max-width: 420px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Penjaga Perlintasan — JPL 352</h1>
+    <p>Menyiapkan aset 3D dan sistem perlintasan...</p>
+    <div class="bar-wrap"><div id="prog"></div></div>
+    <div id="status">Mengunduh berkas 0%</div>
+    <div id="err" class="err" hidden></div>
+  </main>
+  <script>
+    (async () => {
+      const parts = [
+        'chunks/part_00.bin',
+        'chunks/part_01.bin',
+        'chunks/part_02.bin',
+        'chunks/part_03.bin',
+        'chunks/part_04.bin'
+      ];
+      const progEl = document.getElementById('prog');
+      const statusEl = document.getElementById('status');
+      const errEl = document.getElementById('err');
+
+      try {
+        const buffers = [];
+        for (let i = 0; i < parts.length; i++) {
+          statusEl.textContent = `Mengunduh bagian ${i + 1} / ${parts.length}...`;
+          const res = await fetch(parts[i]);
+          if (!res.ok) throw new Error(`Gagal memuat ${parts[i]} (HTTP ${res.status})`);
+          const buf = await res.arrayBuffer();
+          buffers.push(buf);
+          const pct = Math.round(((i + 1) / parts.length) * 100);
+          progEl.style.width = pct + '%';
+          statusEl.textContent = `Mengunduh berkas ${pct}%`;
+        }
+        statusEl.textContent = 'Merakit permainan...';
+        const html = await new Blob(buffers, { type: 'text/html;charset=utf-8' }).text();
+        document.open();
+        document.write(html);
+        document.close();
+      } catch (e) {
+        errEl.hidden = false;
+        errEl.textContent = 'Terjadi kesalahan saat memuat game: ' + e.message;
+        statusEl.textContent = 'Gagal memuat.';
+      }
+    })();
+  </script>
+</body>
+</html>
