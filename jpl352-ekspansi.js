@@ -18,23 +18,33 @@
   const simpanStats = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
 
   const NAMA_KA = [
-    ['lokal', 'Commuter Line', 580, 620],
-    ['eksekutif', 'Argo Lawu', 7, 12],
-    ['eksekutif', 'Taksaka', 67, 76],
+    ['eksekutif', 'Argo Bromo Anggrek', 1, 2],
+    ['eksekutif', 'Argo Wilis', 5, 6],
+    ['eksekutif', 'Argo Lawu', 7, 8],
     ['eksekutif', 'Argo Dwipangga', 9, 10],
-    ['eksekutif', 'Argo Semeru', 5, 6],
-    ['ekonomi', 'Lodaya', 141, 148],
-    ['ekonomi', 'Sancaka', 115, 122],
-    ['ekonomi', 'Matarmaja', 231, 238],
-    ['barang', 'Barang Peti Kemas', 2701, 2730],
-    ['barang', 'BBM Pertamina', 2601, 2615]
+    ['eksekutif', 'Gajayana', 55, 56],
+    ['eksekutif', 'Bima', 59, 60],
+    ['eksekutif', 'Turangga', 65, 66],
+    ['eksekutif', 'Taksaka', 67, 70],
+    ['ekonomi', 'Lodaya', 91, 94],
+    ['ekonomi', 'Sancaka', 97, 102],
+    ['ekonomi', 'Matarmaja', 233, 234],
+    ['lokal', 'Commuter Line', 581, 618],
+    ['barang', 'Barang Peti Kemas', 2501, 2520],
+    ['barang', 'KA BBM Pertamina', 2601, 2614]
+  ];
+
+  const KA_SUPER_CEPAT = [
+    ['eksekutif', 'KA Cepat Ekspres', 9001, 9012],
+    ['eksekutif', 'Argo Kilat Spesial', 9021, 9028],
+    ['eksekutif', 'KLB Uji Kecepatan Tinggi', 9091, 9099]
   ];
 
   const KLB_NAMA = [
-    ['eksekutif', 'KLB Inspeksi'],
+    ['eksekutif', 'KLB Inspeksi RailOne'],
     ['lokal', 'KLB Kirim Rangkaian'],
-    ['barang', 'KLB Balas & Rel'],
-    ['ekonomi', 'KLB Luar Biasa']
+    ['barang', 'KLB Balas & Perawatan Rel'],
+    ['ekonomi', 'KLB Tambahan Darurat']
   ];
 
   const formatJam = (e) => {
@@ -224,17 +234,22 @@
     countedMogok: new Set()
   };
 
-  function buatDataKA(tSec, isKLB = false) {
+  function buatDataKA(tSec, isKLB = false, isCepat = false) {
     const arah = Math.random() < 0.5 ? 1 : -1;
+    if (isCepat) {
+      const [jenis, nama, minNo, maxNo] = KA_SUPER_CEPAT[(Math.random() * KA_SUPER_CEPAT.length) | 0];
+      const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
+      return [tSec, jenis, arah, no, `${nama} ⚡`, 0, false, true];
+    }
     if (isKLB) {
       const [jenis, nama] = KLB_NAMA[(Math.random() * KLB_NAMA.length) | 0];
       const no = `KLB ${101 + ((Math.random() * 89) | 0)}`;
-      return [tSec, jenis, arah, no, nama, 0, true];
+      return [tSec, jenis, arah, no, nama, 0, true, false];
     }
     const [jenis, nama, minNo, maxNo] = NAMA_KA[(Math.random() * NAMA_KA.length) | 0];
     const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
     const telat = Math.random() < 0.22 ? 20 + ((Math.random() * 40) | 0) : 0;
-    return [tSec, jenis, arah, no, nama, telat, false];
+    return [tSec, jenis, arah, no, nama, telat, false, false];
   }
 
   function intervalKA(freq) {
@@ -244,8 +259,8 @@
     return 72 + Math.random() * 36;                         // ~6-8 KA / jam
   }
 
-  function tambahKeretaDinamis(game, tSec, isKLB = false) {
-    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isKLB);
+  function tambahKeretaDinamis(game, tSec, isKLB = false, isCepat = false) {
+    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isKLB, isCepat);
     const id = `eks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const entry = {
       id,
@@ -256,6 +271,7 @@
       nama: isKLB ? `${nama} [KLB]` : nama,
       telat,
       klb: isKLB,
+      cepat: isCepat,
       jamTulis: formatJam(game.S.jam + ((t - telat) * 6) / 3600),
       f: {},
       n: { telepon: 0, tutup: 0, buka: 0, sikap: 0, catat: 0 }
@@ -276,7 +292,7 @@
       state.klbSesi++;
       stats.totalKLB++;
       simpanStats();
-      game.radio(`PERHATIAN JPL 352! Kereta Luar Biasa ${entry.no} (${nama}) dari arah ${arah > 0 ? 'barat' : 'timur'} tidak terjadwal! Segera siaga!`);
+      game.radio(`PERHATIAN JPL 352! Kereta Luar Biasa ${entry.no} (${nama}) dari arah ${arah > 0 ? 'barat' : 'timur'} masuk petak jalan tanpa jadwal! Segera amankan perlintasan!`);
       game.ui.pesan(`KLB MENDADAK: ${entry.no} dari ${arah > 0 ? 'Barat' : 'Timur'}!`, 6, 'buruk');
     }
     return entry;
@@ -393,7 +409,8 @@
         const kaPadat = [];
         let curT = 55;
         for (let i = 0; i < 14; i++) {
-          kaPadat.push(buatDataKA(curT, false).slice(0, 6));
+          const isCepat = i === 2 || i === 6 || i === 10 || i === 13;
+          kaPadat.push(buatDataKA(curT, false, isCepat));
           curT += 36 + Math.random() * 14; // 14 kereta dalam ~600 detik (1 jam in-game)
         }
         this.bersih();
@@ -424,7 +441,7 @@
         this.tBuka = 0;
         this.aksi = [];
         this.dunia.tulisBuku((this.buku = []));
-        this.R = sObj.ka.map(([n, r, i, a, o, s = 0], c) => ({
+        this.R = sObj.ka.map(([n, r, i, a, o, s = 0, klb = false, cepat = false], c) => ({
           id: `sibuk-${c}-${Date.now()}`,
           t: n,
           jenis: r,
@@ -432,6 +449,8 @@
           no: a,
           nama: o,
           telat: s,
+          klb,
+          cepat,
           jamTulis: formatJam(sObj.jam + ((n - s) * 6) / 3600),
           f: {},
           n: { telepon: 0, tutup: 0, buka: 0, sikap: 0, catat: 0 }
@@ -493,8 +512,18 @@
 
       if (peluitCooldown > 0) peluitCooldown -= dt;
 
-      // Hitung statistik kereta lewat & mogok selesai
+      // Hitung statistik kereta lewat, boost Kereta Super Cepat, & mogok selesai
       for (const r of this.R) {
+        if (r.cepat && r.k && !r.f.selesai) {
+          if (!r.f.infoCepat && r.k.d < 1600) {
+            r.f.infoCepat = true;
+            this.radio(`AWAS JPL 352! ${r.no} ${r.nama.replace(' ⚡', '')} melintas langsung KECEPATAN TINGGI (~210 km/jam) dari arah ${r.arah > 0 ? 'barat' : 'timur'}! Tutup palang SEGERA!`);
+            this.ui.pesan(`⚡ KERETA SUPER CEPAT: ${r.no} (~210 km/jam) dari ${r.arah > 0 ? 'Barat' : 'Timur'}!`, 7, 'buruk');
+          }
+          if (!r.k.rem && r.k.v < 60) {
+            r.k.v = 60; // ~216 km/jam!
+          }
+        }
         if (r.f.lewat && !state.countedIds.has(r.id)) {
           state.countedIds.add(r.id);
           state.kaLewatSesi++;
@@ -517,7 +546,8 @@
       if (state.modeEndless) {
         const belumLewat = this.R.filter((r) => !r.f.lewat).length;
         if (belumLewat < 4 && this.t + 160 > state.nextSpawnT) {
-          tambahKeretaDinamis(this, Math.max(this.t + 88, state.nextSpawnT), false);
+          const isCepat = Math.random() < 0.25;
+          tambahKeretaDinamis(this, Math.max(this.t + 88, state.nextSpawnT), false, isCepat);
           state.nextSpawnT = Math.max(this.t + 88, state.nextSpawnT) + intervalKA(state.endlessConfig.frekuensiKA);
         }
 
@@ -606,9 +636,10 @@
       const telpStatus = g.telp ? '<span class="eks-badge danger">TELEPON BERDERING (E)</span>' : '';
       const penerobosStatus = state.penerobosAktif ? '<span class="eks-badge danger">PENEROBOS! TIUP PELUIT (F)</span>' : '';
       const mogokAktif = g.mg.some((m) => m.st === 2) ? '<span class="eks-badge danger">KENDARAAN MOGOK DI REL!</span>' : '';
+      const cepatAktif = g.R.some((r) => r.cepat && r.k && !r.f.lewat) ? '<span class="eks-badge danger">⚡ KERETA SUPER CEPAT (~210 KM/JAM)</span>' : '';
       const kaCounter = `<span class="eks-badge">KA Lewat: ${state.kaLewatSesi}${state.modeEndless ? ' (Endless)' : ` / ${g.R.length}`}</span>`;
 
-      eksHud.innerHTML = palangStatus + sirineStatus + telpStatus + penerobosStatus + mogokAktif + kaCounter;
+      eksHud.innerHTML = palangStatus + sirineStatus + telpStatus + cepatAktif + penerobosStatus + mogokAktif + kaCounter;
     }
 
     // 6. Kontrol Keyboard Baru: F (Peluit) & R (Reset Panel)
