@@ -448,6 +448,58 @@
 
     if (stats.bukaSemua) UJI.A.buka = 99;
 
+    // --- Bangun Model 3D Genset & Jeriken BBM (aman: clone material & BoxGeometry asli) ---
+    let gensetLedMat = null;
+    try {
+      let boxGeo = null, baseMat = null, MeshCtor = null;
+      UJI.scene.traverse((o) => {
+        if (!MeshCtor && o.isMesh) MeshCtor = o.constructor;
+        if (!boxGeo && o.isMesh && o.geometry?.type === 'BoxGeometry') boxGeo = o.geometry;
+        if (!baseMat && o.isMesh && o.material?.isMeshStandardMaterial && !o.material.map) baseMat = o.material;
+      });
+      if (boxGeo && baseMat && MeshCtor) {
+        const GroupCtor = UJI.dunia.g.constructor;
+        const makeMat = (hex, rough = 0.5, emissive = 0x000000) => {
+          const m = baseMat.clone();
+          m.color.setHex(hex);
+          m.roughness = rough;
+          if (m.emissive) { m.emissive.setHex(emissive); m.emissiveIntensity = 0; }
+          return m;
+        };
+
+        // Unit Genset 3D di samping luar pos (barat pos, mudah terlihat saat keluar pintu)
+        const gensetGrp = new GroupCtor();
+        const rangka = new MeshCtor(boxGeo, makeMat(0x1f2428, 0.7));
+        rangka.scale.set(0.86, 0.1, 0.6); rangka.position.set(0, 0.05, 0);
+        const mesin = new MeshCtor(boxGeo, makeMat(0xd49b08, 0.45));
+        mesin.scale.set(0.76, 0.46, 0.5); mesin.position.set(0, 0.33, 0);
+        const tangki = new MeshCtor(boxGeo, makeMat(0xb02a1e, 0.4));
+        tangki.scale.set(0.68, 0.16, 0.44); tangki.position.set(0, 0.64, 0);
+        const panel = new MeshCtor(boxGeo, makeMat(0x2a3036, 0.5));
+        panel.scale.set(0.06, 0.32, 0.36); panel.position.set(0.39, 0.36, 0);
+        gensetLedMat = makeMat(0x111111, 0.3, 0x00ff44);
+        const led = new MeshCtor(boxGeo, gensetLedMat);
+        led.scale.set(0.03, 0.06, 0.06); led.position.set(0.42, 0.44, 0.08);
+        const knalpot = new MeshCtor(boxGeo, makeMat(0x3a3f44, 0.6));
+        knalpot.scale.set(0.14, 0.22, 0.14); knalpot.position.set(-0.34, 0.52, -0.14);
+        gensetGrp.add(rangka, mesin, tangki, panel, led, knalpot);
+        gensetGrp.position.set(posOrigin.x - 2.25, posOrigin.y - 0.36, posOrigin.z + 0.85);
+        UJI.scene.add(gensetGrp);
+
+        // Jeriken BBM 3D warna merah di samping genset
+        const jerGrp = new GroupCtor();
+        const jerBody = new MeshCtor(boxGeo, makeMat(0xc4231c, 0.4));
+        jerBody.scale.set(0.24, 0.34, 0.16); jerBody.position.set(0, 0.17, 0);
+        const jerTutup = new MeshCtor(boxGeo, makeMat(0x181b1e, 0.5));
+        jerTutup.scale.set(0.07, 0.06, 0.07); jerTutup.position.set(0.05, 0.37, 0);
+        jerGrp.add(jerBody, jerTutup);
+        jerGrp.position.set(posOrigin.x - 2.25, posOrigin.y - 0.36, posOrigin.z + 1.48);
+        UJI.scene.add(jerGrp);
+      }
+    } catch (e) {
+      console.warn('[JPL 352] Gagal buat mesh genset:', e);
+    }
+
     // --- Patch game.radio (aman, tidak crash speechSynthesis) ---
     let rogerTimer = null;
     const origRadio = game.radio.bind(game);
@@ -678,9 +730,10 @@
 
     const origTekan = game.tekan.bind(game);
     game.tekan = function (btn) {
+      // JIKA LISTRIK MATI (PLN Padam & Genset Mati): SEMUA TOMBOL PANEL MATI TOTAL!
       if (state.gangguan?.tipe === 'pln' && !state.genset.nyala) {
-        this.ui.pesan('Listrik padam! Keluar pos dan nyalakan Genset di samping pos!', 4, 'buruk');
-        this.suara.klik(0.3);
+        this.ui.pesan('LISTRIK MATI TOTAL! Nyalakan Genset 3D di samping pos ATAU atur palang manual di tiang!', 5, 'buruk');
+        this.suara.klik(0.25);
         return;
       }
       if (state.gangguan?.tipe === 'palang' && (btn === 'tutup' || btn === 'buka')) {
@@ -711,7 +764,27 @@
         if (htLedEl) htLedEl.className = isRx ? 'rx' : '';
       }
 
-      // Simulasi Genset Full
+      // Simulasi Genset Full & Efek Listrik Mati Total (Blackout)
+      const listrikMati = state.gangguan?.tipe === 'pln' && !state.genset.nyala;
+      if (gensetLedMat) gensetLedMat.emissiveIntensity = state.genset.nyala ? 2.5 : 0;
+
+      if (listrikMati) {
+        // Semua mati: sirine mati, lampu pos mati, kipas mati, lampu panel mati, motor palang berhenti!
+        if (this.sirine) this.sirine = false;
+        if (state.kipasPos) state.kipasPos = false;
+        if (this.perintah === 'tutup' || this.perintah === 'buka') this.perintah = 'stop';
+        if (UJI.dunia.lampuPos) UJI.dunia.lampuPos.visible = false;
+        if (UJI.dunia.lampuPanel) {
+          UJI.dunia.lampuPanel.listrik.emissiveIntensity = 0;
+          UJI.dunia.lampuPanel.palang.emissiveIntensity = 0;
+          UJI.dunia.lampuPanel.barat.emissiveIntensity = 0;
+          UJI.dunia.lampuPanel.timur.emissiveIntensity = 0;
+        }
+      } else {
+        if (UJI.dunia.lampuPos) UJI.dunia.lampuPos.visible = state.lampuPos;
+        if (UJI.dunia.lampuPanel) UJI.dunia.lampuPanel.listrik.emissiveIntensity = 2.2;
+      }
+
       if (state.genset.nyala) {
         const beban = (state.lampuPos ? 0.4 : 0.25) + (state.kipasPos ? 0.1 : 0);
         state.genset.bbm = Math.max(0, state.genset.bbm - dt * beban);
@@ -754,8 +827,8 @@
         if (score < bestScore) { bestScore = score; state.target3D = obj; }
       }
 
-      // Cek engkol manual palang saat palang macet
-      if (!state.target3D && state.gangguan?.tipe === 'palang') {
+      // Cek engkol manual palang saat palang macet ATAU saat listrik mati total!
+      if (!state.target3D && (state.gangguan?.tipe === 'palang' || listrikMati)) {
         for (let i = 0; i < this.dunia.palang.length; i++) {
           const pal = this.dunia.palang[i];
           pal.l.getWorldPosition(tmpPalPos);
@@ -763,7 +836,9 @@
             state.target3D = {
               isEngkol: true,
               pal,
-              label: () => pal.sudut > 0.1 ? 'Tahan Klik / E: Turunkan Palang Manual' : 'Tahan Klik / E: Naikkan Palang Manual'
+              label: () => pal.sudut > 0.1
+                ? 'Tahan Klik / E: Turunkan Palang Secara Manual'
+                : 'Tahan Klik / E: Naikkan Palang Secara Manual'
             };
             break;
           }
@@ -776,7 +851,7 @@
         const targetSudut = adaKA ? 0 : 1.25;
         pal.sudut = Math.max(0, Math.min(1.25, pal.sudut + Math.sign(targetSudut - pal.sudut) * 0.55 * dt));
         pal.l.rotation.z = pal.sudut;
-        if (Math.abs(pal.sudut - targetSudut) < 0.05) {
+        if (state.gangguan?.tipe === 'palang' && Math.abs(pal.sudut - targetSudut) < 0.05) {
           state.gangguan = null;
           stats.totalGangguanDiperbaiki++; simpanStats();
           this.skor.bonus = (this.skor.bonus || 0) + 6;
