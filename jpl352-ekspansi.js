@@ -448,39 +448,34 @@
 
     if (stats.bukaSemua) UJI.A.buka = 99;
 
-    // --- Bangun Model 3D Genset & Jeriken BBM (aman: clone material & BoxGeometry asli) ---
+    // --- Bangun Model 3D Genset & Jeriken BBM (100% bersih: new BoxGeometry + new MeshStandardMaterial, tanpa clone shader) ---
     let gensetLedMat = null;
     try {
-      let boxGeo = null, baseMat = null, MeshCtor = null;
-      UJI.scene.traverse((o) => {
-        if (!MeshCtor && o.isMesh) MeshCtor = o.constructor;
-        if (!boxGeo && o.isMesh && o.geometry?.type === 'BoxGeometry') boxGeo = o.geometry;
-        if (!baseMat && o.isMesh && o.material?.isMeshStandardMaterial && !o.material.map) baseMat = o.material;
-      });
-      if (boxGeo && baseMat && MeshCtor) {
-        const GroupCtor = UJI.dunia.g.constructor;
-        const makeMat = (hex, rough = 0.5, emissive = 0x000000) => {
-          const m = baseMat.clone();
-          m.color.setHex(hex);
-          m.roughness = rough;
-          if (m.emissive) { m.emissive.setHex(emissive); m.emissiveIntensity = 0; }
-          return m;
-        };
+      const jarumMesh = UJI.dunia.jarumJ?.children?.[0];
+      const MeshCtor = jarumMesh?.constructor;
+      const BoxGeoCtor = jarumMesh?.geometry?.constructor;
+      const MatCtor = UJI.dunia.lampuPanel?.listrik?.constructor;
+      const GroupCtor = UJI.dunia.g.constructor;
 
-        // Unit Genset 3D di samping luar pos (barat pos, mudah terlihat saat keluar pintu)
+      if (MeshCtor && BoxGeoCtor && MatCtor && GroupCtor) {
+        const unitBox = new BoxGeoCtor(1, 1, 1);
+        const makeMat = (hex, rough = 0.5, emissive = 0x000000) =>
+          new MatCtor({ color: hex, roughness: rough, emissive, emissiveIntensity: 0 });
+
+        // Unit Genset 3D di samping luar pos (barat pos)
         const gensetGrp = new GroupCtor();
-        const rangka = new MeshCtor(boxGeo, makeMat(0x1f2428, 0.7));
+        const rangka = new MeshCtor(unitBox, makeMat(0x1f2428, 0.7));
         rangka.scale.set(0.86, 0.1, 0.6); rangka.position.set(0, 0.05, 0);
-        const mesin = new MeshCtor(boxGeo, makeMat(0xd49b08, 0.45));
+        const mesin = new MeshCtor(unitBox, makeMat(0xd49b08, 0.45));
         mesin.scale.set(0.76, 0.46, 0.5); mesin.position.set(0, 0.33, 0);
-        const tangki = new MeshCtor(boxGeo, makeMat(0xb02a1e, 0.4));
+        const tangki = new MeshCtor(unitBox, makeMat(0xb02a1e, 0.4));
         tangki.scale.set(0.68, 0.16, 0.44); tangki.position.set(0, 0.64, 0);
-        const panel = new MeshCtor(boxGeo, makeMat(0x2a3036, 0.5));
+        const panel = new MeshCtor(unitBox, makeMat(0x2a3036, 0.5));
         panel.scale.set(0.06, 0.32, 0.36); panel.position.set(0.39, 0.36, 0);
         gensetLedMat = makeMat(0x111111, 0.3, 0x00ff44);
-        const led = new MeshCtor(boxGeo, gensetLedMat);
+        const led = new MeshCtor(unitBox, gensetLedMat);
         led.scale.set(0.03, 0.06, 0.06); led.position.set(0.42, 0.44, 0.08);
-        const knalpot = new MeshCtor(boxGeo, makeMat(0x3a3f44, 0.6));
+        const knalpot = new MeshCtor(unitBox, makeMat(0x3a3f44, 0.6));
         knalpot.scale.set(0.14, 0.22, 0.14); knalpot.position.set(-0.34, 0.52, -0.14);
         gensetGrp.add(rangka, mesin, tangki, panel, led, knalpot);
         gensetGrp.position.set(posOrigin.x - 2.25, posOrigin.y - 0.36, posOrigin.z + 0.85);
@@ -488,9 +483,9 @@
 
         // Jeriken BBM 3D warna merah di samping genset
         const jerGrp = new GroupCtor();
-        const jerBody = new MeshCtor(boxGeo, makeMat(0xc4231c, 0.4));
+        const jerBody = new MeshCtor(unitBox, makeMat(0xc4231c, 0.4));
         jerBody.scale.set(0.24, 0.34, 0.16); jerBody.position.set(0, 0.17, 0);
-        const jerTutup = new MeshCtor(boxGeo, makeMat(0x181b1e, 0.5));
+        const jerTutup = new MeshCtor(unitBox, makeMat(0x181b1e, 0.5));
         jerTutup.scale.set(0.07, 0.06, 0.07); jerTutup.position.set(0.05, 0.37, 0);
         jerGrp.add(jerBody, jerTutup);
         jerGrp.position.set(posOrigin.x - 2.25, posOrigin.y - 0.36, posOrigin.z + 1.48);
