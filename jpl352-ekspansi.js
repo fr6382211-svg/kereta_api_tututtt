@@ -15,7 +15,9 @@
   };
 
   let stats = Object.assign({}, defaultStats, JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}'));
-  const simpanStats = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(stats));
+  const simpanStats = () => {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(stats)); } catch (_) {}
+  };
 
   function hitungPangkat(s) {
     const n = s.totalKereta || 0;
@@ -61,7 +63,7 @@
     return `${String((t / 60) | 0).padStart(2, '0')}.${String(t % 60).padStart(2, '0')}`;
   };
 
-  // --- CSS HUD & Efek ---
+  // --- CSS Ringan (tanpa backdrop-filter berat) ---
   const style = document.createElement('style');
   style.textContent = `
     #eks-hud {
@@ -70,41 +72,31 @@
       left: 24px;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       pointer-events: none;
       z-index: 5;
-      max-width: min(620px, 65vw);
+      max-width: min(600px, 65vw);
     }
     .eks-badge {
-      background: rgba(12, 16, 19, 0.84);
+      background: rgba(12, 16, 19, 0.86);
       border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 4px;
-      padding: 5px 10px;
+      padding: 4px 9px;
       font-size: 13px;
       font-weight: 600;
       color: #f1efe7;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      backdrop-filter: blur(4px);
     }
     .eks-badge.ok { border-color: #2ea043; color: #7ee787; }
     .eks-badge.warn { border-color: #f2b90c; color: #f2b90c; }
-    .eks-badge.danger {
-      border-color: #f85149;
-      background: rgba(196, 35, 28, 0.9);
-      color: #fff;
-      animation: eks-blink 0.8s infinite alternate;
-    }
-    @keyframes eks-blink { from { opacity: 0.78; } to { opacity: 1; } }
+    .eks-badge.danger { border-color: #f85149; background: rgba(196, 35, 28, 0.92); color: #fff; }
     #eks-shortcut {
       position: fixed;
       bottom: 18px;
       right: 24px;
-      background: rgba(12, 16, 19, 0.76);
+      background: rgba(12, 16, 19, 0.78);
       border: 1px solid rgba(255, 255, 255, 0.12);
       border-radius: 4px;
-      padding: 6px 10px;
+      padding: 5px 10px;
       font-size: 12px;
       color: #c9ccc6;
       pointer-events: none;
@@ -117,8 +109,7 @@
       inset: 0;
       pointer-events: none;
       z-index: 3;
-      background: radial-gradient(circle at 50% 50%, rgba(255, 248, 220, 0.24) 0%, rgba(255, 248, 220, 0.08) 22%, rgba(0, 0, 0, 0) 52%);
-      mix-blend-mode: screen;
+      background: radial-gradient(circle at 50% 50%, rgba(255, 248, 220, 0.22) 0%, rgba(255, 248, 220, 0.06) 24%, rgba(0, 0, 0, 0) 52%);
       display: none;
     }
     #eks-padam {
@@ -126,7 +117,7 @@
       inset: 0;
       pointer-events: none;
       z-index: 2;
-      background: rgba(5, 8, 12, 0.56);
+      background: rgba(5, 8, 12, 0.54);
       display: none;
     }
     #eks-3d-label {
@@ -134,7 +125,7 @@
       top: calc(50% + 44px);
       left: 50%;
       transform: translateX(-50%);
-      background: rgba(12, 16, 19, 0.86);
+      background: rgba(12, 16, 19, 0.9);
       border: 1px solid #f2b90c;
       color: #f1efe7;
       padding: 5px 12px;
@@ -146,22 +137,74 @@
       display: none;
       white-space: nowrap;
     }
-    .eks-panel-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 10px;
-      margin: 14px 0;
+    /* HT 3D-Style Ringan & Anti-Crash di Tangan Kanan Bawah */
+    #eks-ht-view {
+      position: fixed;
+      right: 48px;
+      bottom: -240px;
+      width: 112px;
+      pointer-events: none;
+      z-index: 6;
+      transition: bottom 0.22s ease;
     }
-    .eks-stat-box {
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: 5px;
-      padding: 10px 12px;
+    #eks-ht-view.aktif { bottom: 54px; }
+    .eks-ht-ant {
+      width: 10px;
+      height: 76px;
+      background: #1b1f23;
+      border-radius: 4px 4px 0 0;
+      margin-left: 84px;
+      box-shadow: inset -2px 0 0 #0d0f12;
     }
+    .eks-ht-body {
+      background: linear-gradient(145deg, #2b3137, #171b1f);
+      border: 2px solid #3a424a;
+      border-radius: 10px;
+      padding: 10px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.6);
+    }
+    .eks-ht-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-size: 10px;
+      color: #aeb4b2;
+      font-weight: 700;
+    }
+    #eks-ht-led {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: #2b3137;
+      border: 1px solid #111;
+    }
+    #eks-ht-led.rx {
+      background: #3fb950;
+      box-shadow: 0 0 8px #3fb950;
+    }
+    .eks-ht-lcd {
+      background: #1d3626;
+      border: 1px solid #0e1c13;
+      border-radius: 4px;
+      padding: 6px;
+      font-family: Consolas, monospace;
+      font-size: 11px;
+      color: #8ee6a2;
+      line-height: 1.3;
+      margin-bottom: 8px;
+    }
+    .eks-ht-spk {
+      height: 36px;
+      background: repeating-linear-gradient(0deg, #111 0, #111 2px, transparent 2px, transparent 5px);
+      border-radius: 4px;
+      opacity: 0.7;
+    }
+    .eks-panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0; }
+    .eks-stat-box { background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 5px; padding: 10px 12px; }
     .eks-stat-box small { display: block; color: #aeb4b2; font-size: 12px; }
     .eks-stat-box strong { font-size: 24px; color: #f2b90c; font-variant-numeric: tabular-nums; }
     .eks-btn-accent { background: #1f6feb !important; color: #fff !important; }
-    .eks-btn-danger { background: #c4231c !important; color: #fff !important; }
   `;
   document.head.appendChild(style);
 
@@ -170,27 +213,50 @@
   eksHud.id = 'eks-hud';
   const eksShortcut = document.createElement('div');
   eksShortcut.id = 'eks-shortcut';
-  // Keyboard HANYA alat yang dibawa di badan petugas!
-  eksShortcut.innerHTML = 'Alat Petugas: <b>T</b> 3D HT &nbsp;|&nbsp; <b>Q</b> Semboyan 3 &nbsp;|&nbsp; <b>F</b> Peluit &nbsp;|&nbsp; <b>L</b> Senter &nbsp;|&nbsp; <b>Tab</b> Jadwal';
+  eksShortcut.innerHTML = 'Alat Petugas: <b>T</b> HT &nbsp;|&nbsp; <b>Q</b> Semboyan 3 &nbsp;|&nbsp; <b>F</b> Peluit &nbsp;|&nbsp; <b>L</b> Senter &nbsp;|&nbsp; <b>Tab</b> Jadwal';
   const eksSenter = document.createElement('div');
   eksSenter.id = 'eks-senter';
   const eksPadam = document.createElement('div');
   eksPadam.id = 'eks-padam';
   const eks3dLabel = document.createElement('div');
   eks3dLabel.id = 'eks-3d-label';
+  const eksHtView = document.createElement('div');
+  eksHtView.id = 'eks-ht-view';
+  eksHtView.innerHTML = `
+    <div class="eks-ht-ant"></div>
+    <div class="eks-ht-body">
+      <div class="eks-ht-top"><span>KAI-HT</span><span id="eks-ht-led"></span></div>
+      <div class="eks-ht-lcd" id="eks-ht-lcd">CH 01 PPKA<br>SIAGA</div>
+      <div class="eks-ht-spk"></div>
+    </div>`;
+
   if (hudEl) {
     hudEl.appendChild(eksPadam);
     hudEl.appendChild(eksSenter);
     hudEl.appendChild(eks3dLabel);
+    hudEl.appendChild(eksHtView);
     hudEl.appendChild(eksHud);
     hudEl.appendChild(eksShortcut);
   }
+  const htLedEl = document.querySelector('#eks-ht-led');
+  const htLcdEl = document.querySelector('#eks-ht-lcd');
 
-  // --- Audio Sintetis (Peluit, Radio HT Static/Beep, Genset, Radio Musik) ---
+  // --- Singleton AudioContext (mencegah crash max AudioContext) ---
+  let sharedAudioCtx = null;
+  function getAudioCtx(suara) {
+    if (suara?.c) return suara.c;
+    if (!sharedAudioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) sharedAudioCtx = new AC();
+    }
+    return sharedAudioCtx;
+  }
+
   let peluitCooldown = 0;
   function bunyikanPeluit(suara) {
     try {
-      const ctx = suara?.c || new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = getAudioCtx(suara);
+      if (!ctx) return;
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
       const osc1 = ctx.createOscillator(), osc2 = ctx.createOscillator();
@@ -199,32 +265,32 @@
       osc1.frequency.setValueAtTime(2850, now); osc2.frequency.setValueAtTime(3120, now);
       lfo.frequency.setValueAtTime(36, now); lfoGain.gain.setValueAtTime(140, now);
       lfo.connect(lfoGain); lfoGain.connect(osc1.frequency); lfoGain.connect(osc2.frequency);
-      const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.22;
+      const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.2;
       gain.gain.setValueAtTime(0.001, now);
       gain.gain.linearRampToValueAtTime(vol, now + 0.04);
-      gain.gain.setValueAtTime(vol, now + 0.42);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.58);
+      gain.gain.setValueAtTime(vol, now + 0.4);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.56);
       osc1.connect(gain); osc2.connect(gain); gain.connect(ctx.destination);
       osc1.start(now); osc2.start(now); lfo.start(now);
-      osc1.stop(now + 0.6); osc2.stop(now + 0.6); lfo.stop(now + 0.6);
+      osc1.stop(now + 0.58); osc2.stop(now + 0.58); lfo.stop(now + 0.58);
     } catch (_) {}
   }
 
   function bunyiRadioHT(suara, roger = false) {
     try {
-      const ctx = suara?.c || new (window.AudioContext || window.webkitAudioContext)();
+      const ctx = getAudioCtx(suara);
+      if (!ctx) return;
       if (ctx.state === 'suspended') ctx.resume();
       const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.14;
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.12;
       osc.type = 'sine';
       osc.frequency.setValueAtTime(roger ? 1480 : 980, now);
       if (roger) osc.frequency.setValueAtTime(1860, now + 0.07);
       gain.gain.setValueAtTime(vol, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
       osc.connect(gain); gain.connect(ctx.destination);
-      osc.start(now); osc.stop(now + 0.17);
+      osc.start(now); osc.stop(now + 0.16);
     } catch (_) {}
   }
 
@@ -232,13 +298,13 @@
     try {
       if (nyala) {
         if (state.genset.osc) return;
-        const ctx = suara?.c || new (window.AudioContext || window.webkitAudioContext)();
+        const ctx = getAudioCtx(suara);
+        if (!ctx) return;
         if (ctx.state === 'suspended') ctx.resume();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
         osc.type = 'sawtooth';
         osc.frequency.setValueAtTime(52, ctx.currentTime);
-        const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.045;
+        const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.04;
         gain.gain.setValueAtTime(vol, ctx.currentTime);
         osc.connect(gain); gain.connect(ctx.destination);
         osc.start();
@@ -257,78 +323,66 @@
     endlessConfig: {
       jam: 7.0,
       cuaca: 'dinamis',
-      padat: 1.15,
-      frekuensiKA: 'normal', // 'normal' (3-5 KA/jam) | 'padat' (6-8 KA/jam)
+      padat: 1.1,
+      frekuensiKA: 'normal',
       eventAcak: true
     },
     nextSpawnT: 120,
-    nextKlbT: 240,
     nextGangguanT: 190,
     nextPenerobosT: 110,
     nextCuacaT: 220,
-    gangguan: null, // null | { tipe: 'sirine' | 'palang' | 'pln', t: number }
+    gangguan: null,
     penerobosAktif: null,
-    // Alat di badan petugas
     senterNyala: false,
     htPegang: false,
     htBicaraT: 0,
+    htCooldown: 0,
     pakaiRompi: false,
     pakaiTopi: false,
     pakaiBoot: false,
     bawaJeriken: false,
     bawaApar: false,
     bawaCone: false,
-    duduk: false,
-    // Benda di dalam pos
     lampuPos: true,
     kipasPos: false,
     radioMusik: false,
     fokus: 100,
     genset: { nyala: false, bbm: 100, suhu: 25, osc: null, gain: null },
-    // Target bidikan 3D saat ini
     target3D: null,
     tahanKlik: false,
-    // Sesi
     kaLewatSesi: 0,
-    klbSesi: 0,
-    penerobosSesi: 0,
-    gangguanSesi: 0,
     countedIds: new Set(),
-    countedMogok: new Set()
+    // Cache untuk mencegah DOM thrashing (60 FPS -> 0 DOM write jika tidak berubah)
+    hudTimer: 0,
+    lastHudHtml: '',
+    lastLabelText: '',
+    lastLabelVis: false,
+    lastHtRx: false
   };
 
-  function buatDataKA(tSec, isKLB = false, isCepat = false, isVVIP = false) {
+  function buatDataKA(tSec, isCepat = false) {
     const arah = Math.random() < 0.5 ? 1 : -1;
-    if (isVVIP) return [tSec, 'eksekutif', arah, 'KA VVIP 01', 'KLB Kepresidenan', 0, true, false, true];
     if (isCepat) {
       const [jenis, nama, minNo, maxNo] = KA_CEPAT_KHUSUS[(Math.random() * KA_CEPAT_KHUSUS.length) | 0];
       const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
-      return [tSec, jenis, arah, no, `${nama} ⚡`, 0, false, true, false];
-    }
-    if (isKLB) {
-      const [jenis, nama] = KLB_NAMA[(Math.random() * KLB_NAMA.length) | 0];
-      const no = `KLB ${101 + ((Math.random() * 89) | 0)}`;
-      return [tSec, jenis, arah, no, nama, 0, true, false, false];
+      return [tSec, jenis, arah, no, `${nama} ⚡`, 0, true];
     }
     const [jenis, nama, minNo, maxNo] = NAMA_KA[(Math.random() * NAMA_KA.length) | 0];
     const no = `KA ${minNo + ((Math.random() * (maxNo - minNo + 1)) | 0)}`;
     const telat = Math.random() < 0.18 ? 20 + ((Math.random() * 35) | 0) : 0;
-    return [tSec, jenis, arah, no, nama, telat, false, false, false];
+    return [tSec, jenis, arah, no, nama, telat, false];
   }
 
-  // Realistis GAPEKA PT KAI (1 jam in-game = 600 detik nyata)
   function intervalKA(freq) {
-    if (freq === 'padat') return 75 + Math.random() * 35;  // ~6–8 KA/jam (Arus Mudik / Jam Sibuk)
-    return 125 + Math.random() * 65;                       // ~3–5 KA/jam (Lintas Normal Jawa)
+    if (freq === 'padat') return 75 + Math.random() * 35; // 6–8 KA/jam
+    return 125 + Math.random() * 65;                      // 3–5 KA/jam
   }
 
-  function tambahKeretaDinamis(game, tSec, isKLB = false, isCepat = false, isVVIP = false) {
-    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isKLB, isCepat, isVVIP);
+  function tambahKeretaDinamis(game, tSec, isCepat = false) {
+    const [t, jenis, arah, no, nama, telat] = buatDataKA(tSec, isCepat);
     const id = `eks-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
     const entry = {
-      id, t, jenis, arah, no,
-      nama: isKLB && !isVVIP ? `${nama} [KLB]` : nama,
-      telat, klb: isKLB, cepat: isCepat, vvip: isVVIP,
+      id, t, jenis, arah, no, nama, telat, cepat: isCepat,
       jamTulis: formatJam(game.S.jam + ((t - telat) * 6) / 3600),
       f: {}, n: { telepon: 0, tutup: 0, buka: 0, sikap: 0, catat: 0 }
     };
@@ -336,16 +390,9 @@
     game.R.sort((a, b) => a.t - b.t);
     try { game.dunia.tulisJadwal(game.R.slice(-10), game.S.jam); } catch (_) {}
 
-    if (state.endlessConfig.eventAcak && !isVVIP && Math.random() < 0.16) {
+    if (state.endlessConfig.eventAcak && Math.random() < 0.15) {
       const tipeMogok = ['motor', 'mpv', 'truk'][(Math.random() * 3) | 0];
       game.mg.push({ r: entry, j: tipeMogok, st: 0 });
-    }
-
-    if (isVVIP) {
-      game.radio(`PERHATIAN KHUSUS JPL 352! ${entry.no} melintas langsung dari arah ${arah > 0 ? 'barat' : 'timur'}. Amankan perlintasan lebih awal.`);
-    } else if (isKLB) {
-      state.klbSesi++; stats.totalKLB++; simpanStats();
-      game.radio(`JPL 352, informasi KLB ${entry.no} (${nama}) berangkat dari arah ${arah > 0 ? 'barat' : 'timur'}.`);
     }
     return entry;
   }
@@ -357,10 +404,10 @@
     state.senterNyala = false;
     state.htPegang = false;
     state.htBicaraT = 0;
+    state.htCooldown = 0;
     state.bawaJeriken = false;
     state.bawaApar = false;
     state.bawaCone = false;
-    state.duduk = false;
     state.lampuPos = true;
     state.kipasPos = false;
     state.fokus = 100;
@@ -368,15 +415,18 @@
     state.genset.bbm = 100;
     state.genset.suhu = 25;
     aturSuaraGenset(window.UJI?.suara, false);
-    state.kaLewatSesi = 0; state.klbSesi = 0; state.penerobosSesi = 0; state.gangguanSesi = 0;
-    state.countedIds.clear(); state.countedMogok.clear();
+    state.kaLewatSesi = 0;
+    state.countedIds.clear();
     state.nextSpawnT = isEndless ? 130 : 999999;
-    state.nextKlbT = 220 + Math.random() * 140;
     state.nextGangguanT = 170 + Math.random() * 140;
     state.nextPenerobosT = 95 + Math.random() * 90;
     state.nextCuacaT = 210 + Math.random() * 150;
+    state.lastHudHtml = '';
+    state.lastLabelText = '';
+    state.lastLabelVis = false;
     if (eksSenter) eksSenter.style.display = 'none';
     if (eksPadam) eksPadam.style.display = 'none';
+    if (eksHtView) eksHtView.classList.remove('aktif');
   }
 
   const waitTimer = setInterval(() => {
@@ -393,81 +443,31 @@
     const game = UJI.game;
     const menuEl = document.querySelector('#menu');
     const cam = UJI.cam;
-    const posOrigin = UJI.dunia.g.position; // (8.3, 0.362, -7.35)
+    const posOrigin = UJI.dunia.g.position;
+    const Vec3 = cam.position.constructor;
 
     if (stats.bukaSemua) UJI.A.buka = 99;
 
-    // --- 1. Buat Model 3D HT di Saku/Tangan (menempel di kamera) ---
-    let htMesh = null, htLedMat = null;
-    try {
-      const Vec3 = cam.position.constructor;
-      // Cari konstruktor Mesh, BoxGeometry, MeshStandardMaterial dari objek yang ada di scene
-      let sampleMesh = null;
-      UJI.scene.traverse((o) => { if (!sampleMesh && o.isMesh && o.material?.isMeshStandardMaterial) sampleMesh = o; });
-      if (sampleMesh) {
-        const MeshCtor = sampleMesh.constructor;
-        const MatCtor = sampleMesh.material.constructor;
-        const GroupCtor = UJI.dunia.g.constructor;
-        // Clone kotak sederhana dari geometri yang ada atau buat skala dari box
-        let boxGeo = null;
-        UJI.scene.traverse((o) => { if (!boxGeo && o.isMesh && o.geometry?.type === 'BoxGeometry') boxGeo = o.geometry; });
-        if (boxGeo) {
-          htMesh = new GroupCtor();
-          const bodyMat = new MatCtor({ color: 0x1e2226, roughness: 0.55 });
-          const screenMat = new MatCtor({ color: 0x1b3a2b, emissive: 0x2ea043, emissiveIntensity: 0.4 });
-          htLedMat = new MatCtor({ color: 0x222222, emissive: 0x00ff44, emissiveIntensity: 0 });
-
-          const body = new MeshCtor(boxGeo, bodyMat);
-          body.scale.set(0.06, 0.14, 0.032);
-          const ant = new MeshCtor(boxGeo, bodyMat);
-          ant.scale.set(0.008, 0.11, 0.008);
-          ant.position.set(0.02, 0.12, 0);
-          const screen = new MeshCtor(boxGeo, screenMat);
-          screen.scale.set(0.044, 0.036, 0.004);
-          screen.position.set(0, 0.025, 0.016);
-          const led = new MeshCtor(boxGeo, htLedMat);
-          led.scale.set(0.01, 0.01, 0.006);
-          led.position.set(-0.018, 0.062, 0.016);
-
-          htMesh.add(body, ant, screen, led);
-          htMesh.position.set(0.22, -0.22, -0.36);
-          htMesh.rotation.set(0.15, -0.35, 0.08);
-          htMesh.visible = false;
-          cam.add(htMesh);
-
-          // --- 2. Tambahkan Unit Genset 3D + Jeriken BBM di samping luar pos ---
-          const gensetGrp = new GroupCtor();
-          const gBody = new MeshCtor(boxGeo, new MatCtor({ color: 0xb8860b, roughness: 0.5, metalness: 0.3 }));
-          gBody.scale.set(0.75, 0.58, 0.52);
-          gBody.position.set(0, 0.29, 0);
-          const gFrame = new MeshCtor(boxGeo, new MatCtor({ color: 0x22262a, roughness: 0.7 }));
-          gFrame.scale.set(0.8, 0.08, 0.58);
-          gFrame.position.set(0, 0.04, 0);
-          gensetGrp.add(gBody, gFrame);
-          gensetGrp.position.set(posOrigin.x - 2.35, posOrigin.y - 0.36, posOrigin.z + 0.85);
-          UJI.scene.add(gensetGrp);
-
-          const jeriken = new MeshCtor(boxGeo, new MatCtor({ color: 0xc4231c, roughness: 0.4 }));
-          jeriken.scale.set(0.24, 0.34, 0.16);
-          jeriken.position.set(posOrigin.x - 2.35, posOrigin.y - 0.19, posOrigin.z + 1.48);
-          UJI.scene.add(jeriken);
-        }
-      }
-    } catch (_) {}
-
-    // --- 3. Patch game.radio agar 3D HT di saku/tangan berkedip & bersuara radio PPKA ---
+    // --- Patch game.radio (aman, tidak crash speechSynthesis) ---
+    let rogerTimer = null;
     const origRadio = game.radio.bind(game);
     game.radio = function (teks, rate = 0.92) {
-      bunyiRadioHT(UJI.suara, false);
-      state.htBicaraT = Math.max(3.5, teks.length * 0.075);
-      origRadio(teks, rate);
-      setTimeout(() => { if (game.jalan) bunyiRadioHT(UJI.suara, true); }, Math.min(6000, teks.length * 65));
+      try {
+        bunyiRadioHT(UJI.suara, false);
+        state.htBicaraT = Math.max(3.0, Math.min(8.0, teks.length * 0.07));
+        if (htLcdEl) htLcdEl.innerHTML = 'CH 01 PPKA<br>RX TERIMA...';
+        window.speechSynthesis?.cancel?.();
+        origRadio(teks, rate);
+        clearTimeout(rogerTimer);
+        rogerTimer = setTimeout(() => {
+          if (game.jalan) bunyiRadioHT(UJI.suara, true);
+          if (htLcdEl) htLcdEl.innerHTML = 'CH 01 PPKA<br>SIAGA';
+        }, Math.min(5500, teks.length * 60));
+      } catch (_) {}
     };
 
-    // --- 4. Daftar SEMUA Objek 3D Interaktif di Dalam & Luar Pos ---
-    const Vec3 = cam.position.constructor;
+    // --- Daftar SEMUA Objek 3D Interaktif di Dalam & Luar Pos ---
     const pPos = (lx, ly, lz) => new Vec3(posOrigin.x + lx, posOrigin.y + ly, posOrigin.z + lz);
-
     const objekPos3D = [
       {
         p: pPos(-1.35, 1.48, -1.32), r: 0.26,
@@ -476,11 +476,11 @@
           UJI.suara.klik(1.2);
           if (state.gangguan?.tipe === 'sirine') {
             state.gangguan = null; game.sirine = true;
-            state.gangguanSesi++; stats.totalGangguanDiperbaiki++; simpanStats();
+            stats.totalGangguanDiperbaiki++; simpanStats();
             game.skor.bonus = (game.skor.bonus || 0) + 4;
             game.ui.pesan('MCB di-reset! Sirine kembali normal (+4 bonus).', 4, 'baik');
           } else if (state.gangguan?.tipe === 'pln') {
-            game.ui.pesan('PLN sedang padam! Keluar ke samping pos untuk menyalakan Genset 3D.', 5, 'buruk');
+            game.ui.pesan('PLN sedang padam! Keluar ke samping pos untuk menyalakan Genset.', 5, 'buruk');
           } else {
             game.ui.pesan(`Tegangan MCB normal 220V. Genset: ${state.genset.nyala ? 'ON' : 'OFF'} (BBM ${Math.round(state.genset.bbm)}%).`, 4);
           }
@@ -491,7 +491,7 @@
         label: () => state.pakaiTopi ? 'Klik / E: Lepas Topi Dinas PJL' : 'Klik / E: Pakai Topi Dinas PJL',
         aksi: () => {
           state.pakaiTopi = !state.pakaiTopi; UJI.suara.klik(1.0);
-          game.ui.pesan(state.pakaiTopi ? 'Topi dinas PJL dipakai. Siap bertugas!' : 'Topi dinas diletakkan kembali.', 3, 'baik');
+          game.ui.pesan(state.pakaiTopi ? 'Topi dinas PJL dipakai.' : 'Topi dinas diletakkan kembali.', 3, 'baik');
         }
       },
       {
@@ -499,7 +499,7 @@
         label: () => 'Klik / E: Gunakan Kotak P3K',
         aksi: () => {
           state.fokus = Math.min(100, state.fokus + 25); UJI.suara.klik(1.1);
-          game.ui.pesan(`Kotak P3K diperiksa & digunakan. Kondisi segar (Fokus ${Math.round(state.fokus)}%).`, 3.5, 'baik');
+          game.ui.pesan(`Kotak P3K digunakan. Fokus: ${Math.round(state.fokus)}%.`, 3, 'baik');
         }
       },
       {
@@ -507,7 +507,7 @@
         label: () => state.pakaiRompi ? 'Klik / E: Gantung Rompi Keselamatan' : 'Klik / E: Pakai Rompi Keselamatan Oranye',
         aksi: () => {
           state.pakaiRompi = !state.pakaiRompi; UJI.suara.klik(1.0);
-          game.ui.pesan(state.pakaiRompi ? 'Rompi keselamatan oranye dipakai! Aman mengatur di luar pos.' : 'Rompi keselamatan digantung kembali.', 3.5, 'baik');
+          game.ui.pesan(state.pakaiRompi ? 'Rompi keselamatan oranye dipakai.' : 'Rompi keselamatan digantung kembali.', 3, 'baik');
         }
       },
       {
@@ -515,7 +515,7 @@
         label: () => state.pakaiBoot ? 'Klik / E: Lepas Sepatu Boot' : 'Klik / E: Pakai Sepatu Boot / Sapu Pos',
         aksi: () => {
           state.pakaiBoot = !state.pakaiBoot; UJI.suara.klik(0.9);
-          game.ui.pesan(state.pakaiBoot ? 'Sepatu boot dinas dipakai (siap kondisi hujan).' : 'Sepatu boot diletakkan rapi.', 3);
+          game.ui.pesan(state.pakaiBoot ? 'Sepatu boot dinas dipakai.' : 'Sepatu boot diletakkan rapi.', 3);
         }
       },
       {
@@ -523,7 +523,7 @@
         label: () => state.kipasPos ? 'Klik / E: Matikan Kipas Angin Dinding' : 'Klik / E: Nyalakan Kipas Angin Dinding',
         aksi: () => {
           state.kipasPos = !state.kipasPos; UJI.suara.klik(1.1);
-          game.ui.pesan(state.kipasPos ? 'Kipas angin menyala. Udara pos lebih sejuk!' : 'Kipas angin dimatikan.', 3);
+          game.ui.pesan(state.kipasPos ? 'Kipas angin menyala.' : 'Kipas angin dimatikan.', 3);
         }
       },
       {
@@ -531,7 +531,7 @@
         label: () => 'Klik / E: Minum Air dari Dispenser',
         aksi: () => {
           state.fokus = Math.min(100, state.fokus + 35); UJI.suara.klik(1.3);
-          game.ui.pesan(`Minum air segar dari dispenser! Fokus naik ke ${Math.round(state.fokus)}%.`, 3.5, 'baik');
+          game.ui.pesan(`Minum air segar! Fokus: ${Math.round(state.fokus)}%.`, 3, 'baik');
         }
       },
       {
@@ -539,7 +539,7 @@
         label: () => 'Klik / E: Seduh Kopi / Makan Mi Kuah (Pantry)',
         aksi: () => {
           state.fokus = 100; UJI.suara.klik(1.4);
-          game.ui.pesan('Menikmati kopi panas & mi kuah dari termos! Fokus kembali 100%.', 4, 'baik');
+          game.ui.pesan('Menikmati kopi panas & mi kuah! Fokus kembali 100%.', 3.5, 'baik');
         }
       },
       {
@@ -548,7 +548,7 @@
         aksi: () => {
           state.lampuPos = !state.lampuPos; UJI.suara.klik(1.0);
           if (UJI.dunia.lampuPos) UJI.dunia.lampuPos.visible = state.lampuPos;
-          game.ui.pesan(state.lampuPos ? 'Lampu neon pos dinyalakan.' : 'Lampu neon pos dimatikan (hemat daya genset).', 3);
+          game.ui.pesan(state.lampuPos ? 'Lampu neon pos dinyalakan.' : 'Lampu neon pos dimatikan.', 3);
         }
       },
       {
@@ -556,7 +556,7 @@
         label: () => state.radioMusik ? 'Klik / E: Matikan Radio Pos' : 'Klik / E: Nyalakan Radio Berita Lokal',
         aksi: () => {
           state.radioMusik = !state.radioMusik; UJI.suara.klik(1.1);
-          if (state.radioMusik) game.radio('Radio RRI Lokal: Kondisi lintas rel Jawa hari ini terpantau lancar, harap pengendara patuhi palang perlintasan.');
+          if (state.radioMusik) game.radio('Radio Lokal: Lalu lintas lintas rel Jawa terpantau lancar, harap pengendara patuhi palang perlintasan.');
           else game.ui.pesan('Radio pos dimatikan.', 2.5);
         }
       },
@@ -565,7 +565,7 @@
         label: () => state.bawaApar ? 'Klik / E: Kembalikan Tabung APAR' : 'Klik / E: Cek / Siagakan APAR Pemadam',
         aksi: () => {
           state.bawaApar = !state.bawaApar; UJI.suara.klik(1.0);
-          game.ui.pesan(state.bawaApar ? 'APAR diperiksa: tekanan hijau (siap pakai).' : 'APAR dikembalikan ke tempatnya.', 3);
+          game.ui.pesan(state.bawaApar ? 'APAR diperiksa: tekanan hijau (siap pakai).' : 'APAR dikembalikan.', 3);
         }
       },
       {
@@ -573,7 +573,7 @@
         label: () => state.bawaCone ? 'Klik / E: Kembalikan Traffic Cone' : 'Klik / E: Siagakan Traffic Cone Darurat',
         aksi: () => {
           state.bawaCone = !state.bawaCone; UJI.suara.klik(1.0);
-          game.ui.pesan(state.bawaCone ? 'Traffic cone siap digunakan untuk pengamanan jalur.' : 'Traffic cone dikembalikan.', 3);
+          game.ui.pesan(state.bawaCone ? 'Traffic cone siap digunakan.' : 'Traffic cone dikembalikan.', 3);
         }
       },
       {
@@ -581,45 +581,39 @@
         label: () => 'Klik / E: Istirahat Sejenak di Bangku',
         aksi: () => {
           state.fokus = Math.min(100, state.fokus + 15); UJI.suara.klik(0.8);
-          game.ui.pesan(`Istirahat sejenak di bangku pos. Fokus: ${Math.round(state.fokus)}%.`, 3);
+          game.ui.pesan(`Istirahat sejenak. Fokus: ${Math.round(state.fokus)}%.`, 3);
         }
       },
-      // Unit Genset 3D di luar pos
+      // Unit Genset di samping luar pos
       {
-        p: new Vec3(posOrigin.x - 2.35, posOrigin.y, posOrigin.z + 0.85), r: 0.45,
+        p: new Vec3(posOrigin.x - 2.25, posOrigin.y + 0.1, posOrigin.z + 0.85), r: 0.5,
         label: () => state.bawaJeriken
-          ? `Klik / E: Tuang BBM Jeriken ke Genset (BBM ${Math.round(state.genset.bbm)}%)`
+          ? `Klik / E: Tuang BBM ke Genset (${Math.round(state.genset.bbm)}%)`
           : state.genset.nyala
             ? `Klik / E: Matikan Genset (BBM ${Math.round(state.genset.bbm)}%, ${Math.round(state.genset.suhu)}°C)`
             : `Klik / E: Nyalakan Starter Genset (BBM ${Math.round(state.genset.bbm)}%)`,
         aksi: () => {
           if (state.bawaJeriken) {
-            state.genset.bbm = 100;
-            state.bawaJeriken = false;
-            UJI.suara.klik(1.5);
-            game.ui.pesan('BBM Genset berhasil diisi penuh 100% dari jeriken!', 4, 'baik');
+            state.genset.bbm = 100; state.bawaJeriken = false; UJI.suara.klik(1.5);
+            game.ui.pesan('BBM Genset berhasil diisi penuh 100%!', 4, 'baik');
             return;
           }
           if (state.genset.nyala) {
-            state.genset.nyala = false;
-            aturSuaraGenset(UJI.suara, false);
-            UJI.suara.klik(0.9);
+            state.genset.nyala = false; aturSuaraGenset(UJI.suara, false); UJI.suara.klik(0.9);
             game.ui.pesan('Genset dimatikan.', 3);
             if (state.gangguan?.tipe === 'pln' && eksPadam) eksPadam.style.display = 'block';
           } else {
             if (state.genset.bbm <= 0) {
-              game.ui.pesan('BBM Genset habis! Ambil jeriken merah di samping genset dulu.', 4, 'buruk');
+              game.ui.pesan('BBM Genset habis! Ambil jeriken di samping genset dulu.', 4, 'buruk');
               return;
             }
-            state.genset.nyala = true;
-            aturSuaraGenset(UJI.suara, true);
-            UJI.suara.klik(1.4);
+            state.genset.nyala = true; aturSuaraGenset(UJI.suara, true); UJI.suara.klik(1.4);
             if (state.gangguan?.tipe === 'pln') {
               state.gangguan = null;
               if (eksPadam) eksPadam.style.display = 'none';
-              state.gangguanSesi++; stats.totalGangguanDiperbaiki++; simpanStats();
+              stats.totalGangguanDiperbaiki++; simpanStats();
               game.skor.bonus = (game.skor.bonus || 0) + 5;
-              game.ui.pesan('Genset menyala! Listrik pos & panel kembali hidup (+5 bonus).', 4, 'baik');
+              game.ui.pesan('Genset menyala! Listrik pos kembali hidup (+5 bonus).', 4, 'baik');
             } else {
               game.ui.pesan(`Genset menyala (BBM ${Math.round(state.genset.bbm)}%).`, 3, 'baik');
             }
@@ -628,16 +622,16 @@
       },
       // Jeriken BBM di samping genset
       {
-        p: new Vec3(posOrigin.x - 2.35, posOrigin.y - 0.1, posOrigin.z + 1.48), r: 0.32,
+        p: new Vec3(posOrigin.x - 2.25, posOrigin.y, posOrigin.z + 1.48), r: 0.36,
         label: () => state.bawaJeriken ? 'Klik / E: Letakkan Jeriken BBM' : 'Klik / E: Ambil Jeriken BBM Solar',
         aksi: () => {
           state.bawaJeriken = !state.bawaJeriken; UJI.suara.klik(1.1);
-          game.ui.pesan(state.bawaJeriken ? 'Jeriken BBM diambil. Klik unit Genset untuk mengisi bahan bakar!' : 'Jeriken BBM diletakkan kembali.', 3.5);
+          game.ui.pesan(state.bawaJeriken ? 'Jeriken BBM diambil. Klik Genset untuk mengisi BBM!' : 'Jeriken BBM diletakkan.', 3.5);
         }
       }
     ];
 
-    // --- 5. Patch game.mulai (Endless Realistis & Shift Padat Realistis 6-8 KA/jam) ---
+    // --- Patch game.mulai ---
     const origMulai = game.mulai.bind(game);
     game.mulai = function (idx) {
       if (idx === 'endless') {
@@ -645,7 +639,7 @@
         const kaAwal = [];
         let curT = 85;
         for (let i = 0; i < 3; i++) {
-          kaAwal.push(buatDataKA(curT, false, false, false).slice(0, 6));
+          kaAwal.push(buatDataKA(curT, false).slice(0, 6));
           curT += intervalKA(cfg.frekuensiKA);
         }
         const cuacaAwal = cfg.cuaca === 'dinamis' ? (Math.random() < 0.65 ? 'cerah' : 'hujan') : cfg.cuaca;
@@ -675,22 +669,17 @@
         state.nextSpawnT = curT;
         return;
       }
-
       origMulai(idx);
       resetStateSesi(false);
     };
 
     const origSelesai = game.selesai.bind(game);
-    game.selesai = function () {
-      if (state.modeEndless) return;
-      origSelesai();
-    };
+    game.selesai = function () { if (!state.modeEndless) origSelesai(); };
 
-    // --- 6. Patch game.tekan: Jika motor palang macet, HARUS diatur manual di tiang palang! ---
     const origTekan = game.tekan.bind(game);
     game.tekan = function (btn) {
       if (state.gangguan?.tipe === 'pln' && !state.genset.nyala) {
-        this.ui.pesan('Listrik padam! Keluar pos dan nyalakan Genset 3D di samping pos!', 4, 'buruk');
+        this.ui.pesan('Listrik padam! Keluar pos dan nyalakan Genset di samping pos!', 4, 'buruk');
         this.suara.klik(0.3);
         return;
       }
@@ -702,24 +691,24 @@
       origTekan(btn);
     };
 
-    // --- 7. Patch game.detak ---
-    const origDetak = game.detak.bind(game);
+    // --- Reusable vectors (ZERO allocation di render loop!) ---
     const tmpVec = new Vec3();
+    const tmpPalPos = new Vec3();
+    const origDetak = game.detak.bind(game);
+
     game.detak = function (dt) {
       origDetak(dt);
       if (!this.jalan || !this.S) return;
 
       if (peluitCooldown > 0) peluitCooldown -= dt;
+      if (state.htCooldown > 0) state.htCooldown -= dt;
 
-      // Update 3D HT di tangan/saku
-      if (htMesh) {
-        htMesh.visible = state.htPegang && !this.pemain.pegang;
-        if (state.htBicaraT > 0) {
-          state.htBicaraT -= dt;
-          if (htLedMat) htLedMat.emissiveIntensity = Math.sin(this.t * 18) > 0 ? 3.0 : 0.4;
-        } else if (htLedMat) {
-          htLedMat.emissiveIntensity = 0;
-        }
+      // Update LED HT (hanya sentuh DOM saat state berubah)
+      if (state.htBicaraT > 0) state.htBicaraT -= dt;
+      const isRx = state.htBicaraT > 0;
+      if (isRx !== state.lastHtRx) {
+        state.lastHtRx = isRx;
+        if (htLedEl) htLedEl.className = isRx ? 'rx' : '';
       }
 
       // Simulasi Genset Full
@@ -730,7 +719,7 @@
         if (state.genset.bbm <= 0) {
           state.genset.nyala = false;
           aturSuaraGenset(this.suara, false);
-          this.ui.pesan('BBM Genset habis! Ambil jeriken di samping genset untuk isi ulang.', 6, 'buruk');
+          this.ui.pesan('BBM Genset habis! Ambil jeriken di samping genset.', 5, 'buruk');
           if (state.gangguan?.tipe === 'pln' && eksPadam) eksPadam.style.display = 'block';
         }
       } else {
@@ -739,16 +728,10 @@
 
       state.fokus = Math.max(15, state.fokus - (state.kipasPos ? 0.12 : 0.24) * dt);
 
-      // Efek getaran halus saat kereta berat / cepat melintas
-      let getar = 0;
-      for (const r of this.R) {
-        if (r.cepat && r.k && !r.f.selesai && !r.k.rem && r.k.v < 52) r.k.v = 52; // ~187 km/jam (uji kecepatan tinggi)
-        if (r.k && r.k.diJalan && r.k.v > 5) {
-          const distRel = Math.abs(this.pemain.p.z - r.k.z);
-          if (distRel < 16) {
-            getar = Math.max(getar, (1 - distRel / 16) * (r.cepat ? 0.028 : r.jenis === 'barang' ? 0.02 : 0.01));
-          }
-        }
+      // Update kereta cepat & hitung statistik
+      for (let i = 0; i < this.R.length; i++) {
+        const r = this.R[i];
+        if (r.cepat && r.k && !r.f.selesai && !r.k.rem && r.k.v < 52) r.k.v = 52;
         if (r.f.lewat && !state.countedIds.has(r.id)) {
           state.countedIds.add(r.id);
           state.kaLewatSesi++;
@@ -757,15 +740,12 @@
           simpanStats();
         }
       }
-      if (getar > 0 && cam) {
-        cam.position.x += (Math.random() - 0.5) * getar;
-        cam.position.y += (Math.random() - 0.5) * getar;
-      }
 
-      // Deteksi Bidikan 3D untuk SEMUA Objek Pos & Engkol Manual Palang
+      // Deteksi Bidikan 3D (tanpa alokasi objek baru)
       state.target3D = null;
       let bestScore = 1.0;
-      for (const obj of objekPos3D) {
+      for (let i = 0; i < objekPos3D.length; i++) {
+        const obj = objekPos3D[i];
         tmpVec.copy(obj.p).sub(cam.position);
         const dist = tmpVec.length();
         if (dist > 2.35) continue;
@@ -774,80 +754,81 @@
         if (score < bestScore) { bestScore = score; state.target3D = obj; }
       }
 
-      // Cek apakah pemain berada di dekat tiang palang saat palang MACET (pengaturan manual!)
+      // Cek engkol manual palang saat palang macet
       if (!state.target3D && state.gangguan?.tipe === 'palang') {
-        for (const pal of this.dunia.palang) {
-          const palPos = pal.l.getWorldPosition(new Vec3());
-          const dist = palPos.distanceTo(cam.position);
-          if (dist < 2.8) {
+        for (let i = 0; i < this.dunia.palang.length; i++) {
+          const pal = this.dunia.palang[i];
+          pal.l.getWorldPosition(tmpPalPos);
+          if (tmpPalPos.distanceTo(cam.position) < 2.8) {
             state.target3D = {
               isEngkol: true,
               pal,
-              label: () => pal.sudut > 0.1
-                ? 'Tahan Klik / E: Turunkan Palang Secara Manual'
-                : 'Tahan Klik / E: Naikkan Palang Secara Manual (Selesai Macet)'
+              label: () => pal.sudut > 0.1 ? 'Tahan Klik / E: Turunkan Palang Manual' : 'Tahan Klik / E: Naikkan Palang Manual'
             };
             break;
           }
         }
       }
 
-      // Proses engkol manual palang saat ditahan
       if (state.target3D?.isEngkol && (state.tahanKlik || this.pemain.tahanE)) {
         const pal = state.target3D.pal;
         const adaKA = this.R.some((r) => r.k && !r.f.lewat && r.k.d < 900);
         const targetSudut = adaKA ? 0 : 1.25;
-        const arah = Math.sign(targetSudut - pal.sudut);
-        pal.sudut = Math.max(0, Math.min(1.25, pal.sudut + arah * 0.55 * dt));
+        pal.sudut = Math.max(0, Math.min(1.25, pal.sudut + Math.sign(targetSudut - pal.sudut) * 0.55 * dt));
         pal.l.rotation.z = pal.sudut;
         if (Math.abs(pal.sudut - targetSudut) < 0.05) {
           state.gangguan = null;
-          state.gangguanSesi++; stats.totalGangguanDiperbaiki++; simpanStats();
+          stats.totalGangguanDiperbaiki++; simpanStats();
           this.skor.bonus = (this.skor.bonus || 0) + 6;
-          this.ui.pesan('Palang berhasil diatur secara manual! Motor kembali normal (+6 bonus).', 4, 'baik');
+          this.ui.pesan('Palang berhasil diatur manual! Motor pulih (+6 bonus).', 4, 'baik');
         }
       }
 
-      if (eks3dLabel) {
-        if (state.target3D && !this.pemain.pegang) {
-          eks3dLabel.textContent = state.target3D.label();
-          eks3dLabel.style.display = 'block';
-        } else {
-          eks3dLabel.style.display = 'none';
+      // Update label 3D HANYA jika berubah
+      const showLbl = !!(state.target3D && !this.pemain.pegang);
+      if (showLbl !== state.lastLabelVis) {
+        state.lastLabelVis = showLbl;
+        eks3dLabel.style.display = showLbl ? 'block' : 'none';
+      }
+      if (showLbl) {
+        const txt = state.target3D.label();
+        if (txt !== state.lastLabelText) {
+          state.lastLabelText = txt;
+          eks3dLabel.textContent = txt;
         }
       }
 
-      // Spawner Mode Endless (Realistis GAPEKA)
+      // Spawner Mode Endless
       if (state.modeEndless) {
-        const belumLewat = this.R.filter((r) => !r.f.lewat).length;
+        let belumLewat = 0;
+        for (let i = 0; i < this.R.length; i++) if (!this.R[i].f.lewat) belumLewat++;
         if (belumLewat < 3 && this.t + 160 > state.nextSpawnT) {
-          const isCepat = Math.random() < 0.12;
-          tambahKeretaDinamis(this, Math.max(this.t + 90, state.nextSpawnT), false, isCepat, false);
+          tambahKeretaDinamis(this, Math.max(this.t + 90, state.nextSpawnT), Math.random() < 0.12);
           state.nextSpawnT = Math.max(this.t + 90, state.nextSpawnT) + intervalKA(state.endlessConfig.frekuensiKA);
         }
         if (state.endlessConfig.cuaca === 'dinamis' && this.t > state.nextCuacaT) {
           state.nextCuacaT = this.t + 200 + Math.random() * 140;
           const baru = this.langit.hujan > 0.2 ? 'cerah' : 'hujan';
           this.langit.atur(this.jam, baru);
-          this.ui.pesan(baru === 'hujan' ? 'Hujan mulai turun di sekitar JPL 352.' : 'Hujan mulai reda.', 5);
+          this.ui.pesan(baru === 'hujan' ? 'Hujan mulai turun.' : 'Hujan mulai reda.', 5);
         }
       }
 
-      // Kejadian Acak Realistis (tidak berlebihan)
+      // Kejadian Acak Realistis
       if (state.endlessConfig.eventAcak && !state.gangguan && this.t > state.nextGangguanT) {
         state.nextGangguanT = this.t + 180 + Math.random() * 160;
         const roll = Math.random();
         if (roll < 0.35) {
           state.gangguan = { tipe: 'pln', t: 0 };
           if (eksPadam && !state.genset.nyala) eksPadam.style.display = 'block';
-          this.ui.pesan('Listrik PLN padam! Keluar ke samping pos untuk menyalakan Genset 3D.', 7, 'buruk');
+          this.ui.pesan('Listrik PLN padam! Keluar ke samping pos untuk menyalakan Genset.', 7, 'buruk');
         } else if (roll < 0.7) {
           state.gangguan = { tipe: 'palang', t: 0 };
-          this.ui.pesan('Motor palang macet! Keluar ke tiang palang untuk mengatur secara manual.', 7, 'buruk');
+          this.ui.pesan('Motor palang macet! Keluar ke tiang palang untuk atur manual.', 7, 'buruk');
         } else if (this.sirine) {
           state.gangguan = { tipe: 'sirine', t: 0 };
           this.sirine = false;
-          this.ui.pesan('MCB sirine turun! Klik Panel MCB di dinding pos untuk reset.', 7, 'buruk');
+          this.ui.pesan('MCB sirine turun! Klik Panel MCB di dinding pos.', 7, 'buruk');
         }
       }
 
@@ -857,7 +838,7 @@
           state.nextPenerobosT = this.t + 110 + Math.random() * 90;
           state.penerobosAktif = { k: kandidat, t: 0 };
           kandidat.v = Math.max(kandidat.v, 9.0);
-          this.ui.pesan('Ada pengendara nekat menerobos! Tiup peluit (F) untuk menghentikannya!', 5, 'buruk');
+          this.ui.pesan('Pengendara nekat menerobos! Tiup peluit (F)!', 5, 'buruk');
         }
       }
       if (state.penerobosAktif) {
@@ -867,22 +848,31 @@
         }
       }
 
-      // Update HUD ringkas
-      const palStatus = state.gangguan?.tipe === 'palang'
-        ? '<span class="eks-badge danger">PALANG MACET (ATUR MANUAL DI TIANG)</span>'
-        : this.tertutup ? '<span class="eks-badge ok">PALANG TERTUTUP</span>' : '<span class="eks-badge">PALANG TERBUKA</span>';
-      const plnStatus = state.gangguan?.tipe === 'pln' && !state.genset.nyala ? '<span class="eks-badge danger">PLN PADAM (NYALAKAN GENSET)</span>' : '';
-      const genStatus = state.genset.nyala ? `<span class="eks-badge ok">GENSET ON (${Math.round(state.genset.bbm)}%)</span>` : '';
-      const htStatus = state.htPegang ? '<span class="eks-badge warn">HT AKTIF (Klik Kiri: Panggil PPKA)</span>' : '';
-      const kaCounter = `<span class="eks-badge">${hitungPangkat(stats)} · Fokus ${Math.round(state.fokus)}% · KA: ${state.kaLewatSesi}</span>`;
-      eksHud.innerHTML = palStatus + plnStatus + genStatus + htStatus + kaCounter;
+      // Throttle HUD update (4x per detik & hanya tulis DOM jika berubah!)
+      state.hudTimer += dt;
+      if (state.hudTimer >= 0.25) {
+        state.hudTimer = 0;
+        const palStatus = state.gangguan?.tipe === 'palang'
+          ? '<span class="eks-badge danger">PALANG MACET (ATUR MANUAL)</span>'
+          : this.tertutup ? '<span class="eks-badge ok">PALANG TERTUTUP</span>' : '<span class="eks-badge">PALANG TERBUKA</span>';
+        const plnStatus = state.gangguan?.tipe === 'pln' && !state.genset.nyala ? '<span class="eks-badge danger">PLN PADAM (NYALAKAN GENSET)</span>' : '';
+        const genStatus = state.genset.nyala ? `<span class="eks-badge ok">GENSET ON (${Math.round(state.genset.bbm)}%)</span>` : '';
+        const htStatus = state.htPegang ? '<span class="eks-badge warn">HT AKTIF (Klik Kiri: Panggil PPKA)</span>' : '';
+        const kaCounter = `<span class="eks-badge">${hitungPangkat(stats)} · Fokus ${Math.round(state.fokus)}% · KA: ${state.kaLewatSesi}</span>`;
+        const html = palStatus + plnStatus + genStatus + htStatus + kaCounter;
+        if (html !== state.lastHudHtml) {
+          state.lastHudHtml = html;
+          eksHud.innerHTML = html;
+        }
+      }
     };
 
-    // --- 8. Interaksi Klik Kiri & E pada Objek 3D Pos + HT di Tangan ---
+    // --- Interaksi Klik Kiri & E pada Objek 3D Pos + HT ---
     function picuInteraksi3D() {
       if (!game.jalan) return;
-      // Jika sedang memegang 3D HT di tangan → panggil PPKA!
       if (state.htPegang && !game.pemain.pegang) {
+        if (state.htCooldown > 0) return;
+        state.htCooldown = 2.5;
         const nextKA = game.R.find((r) => !r.f.lewat);
         if (!nextKA) {
           game.radio('PPKA lapor: Jalur aman, belum ada kereta masuk petak jalan. Ganti.');
@@ -906,15 +896,15 @@
     });
     addEventListener('mouseup', () => { state.tahanKlik = false; });
 
-    // Keyboard HANYA untuk alat di badan petugas (T: 3D HT, F: Peluit, L: Senter, E: Interaksi 3D)
     addEventListener('keydown', (e) => {
       if (e.repeat || !game.jalan) return;
       if (e.code === 'KeyE') picuInteraksi3D();
 
       if (e.code === 'KeyT') {
         state.htPegang = !state.htPegang;
+        if (eksHtView) eksHtView.classList.toggle('aktif', state.htPegang);
         UJI.suara.klik(1.1);
-        game.ui.pesan(state.htPegang ? '3D HT diangkat dari saku. Klik kiri untuk menghubungi PPKA.' : 'HT disimpan kembali ke saku.', 3);
+        game.ui.pesan(state.htPegang ? 'HT diangkat. Klik kiri untuk memanggil PPKA.' : 'HT disimpan ke saku.', 2.5);
       }
 
       if (e.code === 'KeyL') {
@@ -929,14 +919,14 @@
         if (state.penerobosAktif) {
           state.penerobosAktif.k.v = 0;
           state.penerobosAktif = null;
-          state.penerobosSesi++; stats.totalPenerobosDicegah++; simpanStats();
+          stats.totalPenerobosDicegah++; simpanStats();
           game.skor.bonus = (game.skor.bonus || 0) + 3;
           game.ui.pesan('Pengendara nekat berhenti mendengar peluit! (+3 bonus)', 4, 'baik');
         }
       }
     });
 
-    // --- 9. Menu Mode Tanpa Akhir & Statistik ---
+    // --- Menu Mode Tanpa Akhir & Statistik ---
     function tampilkanModalEndless() {
       const cfg = state.endlessConfig;
       menuEl.className = '';
@@ -1027,7 +1017,8 @@
         }
       }
     };
-    new MutationObserver(injectMenuButtons).observe(menuEl, { childList: true, subtree: true, attributes: true });
+    // Hanya observe childList (ringan, tanpa subtree/attributes)
+    new MutationObserver(injectMenuButtons).observe(menuEl, { childList: true });
     injectMenuButtons();
   }
 })();
