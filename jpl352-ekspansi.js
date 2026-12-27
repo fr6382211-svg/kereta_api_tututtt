@@ -380,9 +380,13 @@
   }
 
   const waitTimer = setInterval(() => {
-    if (!window.UJI || !window.UJI.game || !window.UJI.A) return;
+    if (!window.UJI || !window.UJI.game || !window.UJI.A || document.querySelector('#muat')) return;
     clearInterval(waitTimer);
-    initEkspansi(window.UJI);
+    try {
+      initEkspansi(window.UJI);
+    } catch (e) {
+      console.error('[JPL 352 Ekspansi] Gagal inisialisasi:', e);
+    }
   }, 150);
 
   function initEkspansi(UJI) {
