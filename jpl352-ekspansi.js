@@ -174,8 +174,76 @@
       inset: 0;
       pointer-events: none;
       z-index: 2;
-      background: rgba(5, 8, 12, 0.42);
+      background: rgba(5, 8, 12, 0.55);
       display: none;
+    }
+    #eks-misi {
+      position: fixed;
+      top: 18px;
+      right: 24px;
+      background: rgba(12, 16, 19, 0.84);
+      border: 1px solid rgba(242, 185, 12, 0.45);
+      border-radius: 5px;
+      padding: 8px 12px;
+      font-size: 13px;
+      color: #f1efe7;
+      pointer-events: none;
+      z-index: 5;
+      max-width: 290px;
+      line-height: 1.4;
+    }
+    #eks-misi b { color: #f2b90c; display: block; margin-bottom: 2px; }
+    #eks-panel-pos {
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 14, 17, 0.78);
+      display: none;
+      place-items: center;
+      z-index: 12;
+      padding: 20px;
+    }
+    #eks-panel-pos.buka { display: grid; }
+    .eks-pos-card {
+      background: #151b20;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      border-radius: 8px;
+      padding: 22px;
+      width: min(560px, 95vw);
+      max-height: 90vh;
+      overflow-y: auto;
+      color: #f1efe7;
+    }
+    .eks-pos-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .eks-pos-btn {
+      background: #222a30 !important;
+      color: #f1efe7 !important;
+      border: 1px solid rgba(255, 255, 255, 0.16) !important;
+      padding: 10px !important;
+      text-align: left;
+      font-size: 13px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .eks-pos-btn:hover { background: #2d3740 !important; border-color: #f2b90c !important; }
+    .eks-pos-btn.aktif { background: #1c6b3a !important; border-color: #7ee787 !important; }
+    .eks-pos-btn small { display: block; opacity: 0.75; font-size: 11px; margin-top: 2px; }
+    .eks-bar {
+      height: 6px;
+      background: #2a3238;
+      border-radius: 3px;
+      overflow: hidden;
+      margin-top: 6px;
+    }
+    .eks-bar > i {
+      display: block;
+      height: 100%;
+      background: #f2b90c;
+      transition: width 0.2s;
     }
   `;
   document.head.appendChild(style);
@@ -186,17 +254,23 @@
   eksHud.id = 'eks-hud';
   const eksShortcut = document.createElement('div');
   eksShortcut.id = 'eks-shortcut';
-  eksShortcut.innerHTML = '<b>F</b> Peluit &nbsp;|&nbsp; <b>G</b> TOA &nbsp;|&nbsp; <b>L</b> Senter &nbsp;|&nbsp; <b>R</b> Reset/Genset &nbsp;|&nbsp; <b>Q</b> Semboyan 3 &nbsp;|&nbsp; <b>Tab</b> Jadwal';
+  eksShortcut.innerHTML = '<b>I</b> Panel Pos &nbsp;|&nbsp; <b>R</b> Genset &nbsp;|&nbsp; <b>B</b> Isi BBM &nbsp;|&nbsp; <b>C</b> Kopi &nbsp;|&nbsp; <b>F</b> Peluit &nbsp;|&nbsp; <b>G</b> TOA &nbsp;|&nbsp; <b>L</b> Senter &nbsp;|&nbsp; <b>X</b> Cek PPKA';
   const eksSenter = document.createElement('div');
   eksSenter.id = 'eks-senter';
   const eksPadam = document.createElement('div');
   eksPadam.id = 'eks-padam';
+  const eksMisi = document.createElement('div');
+  eksMisi.id = 'eks-misi';
+  const eksPanelPos = document.createElement('div');
+  eksPanelPos.id = 'eks-panel-pos';
   if (hudEl) {
     hudEl.appendChild(eksPadam);
     hudEl.appendChild(eksSenter);
+    hudEl.appendChild(eksMisi);
     hudEl.appendChild(eksHud);
     hudEl.appendChild(eksShortcut);
   }
+  document.body.appendChild(eksPanelPos);
 
   // --- Suara Peluit Sintetis (WebAudio) ---
   let peluitCooldown = 0;
@@ -261,6 +335,22 @@
     penerobosAktif: null, // { k, t }
     senterNyala: false,
     toaCooldown: 0,
+    // Sistem Genset Full
+    genset: {
+      nyala: false,
+      bbm: 100, // 0 - 100%
+      suhu: 25, // 25 - 100 C
+      osc: null,
+      gain: null
+    },
+    // Interaksi Benda Pos
+    lampuPos: true,
+    kipasPos: false,
+    kopiSisa: 3,
+    fokus: 100, // Stamina / fokus PJL
+    // Sistem Anti-Bosan (Combo & Misi Dinamis)
+    combo: 0,
+    misi: null, // { teks, target, progres, tipe, bonus }
     kaLewatSesi: 0,
     klbSesi: 0,
     penerobosSesi: 0,
@@ -340,14 +430,75 @@
     return entry;
   }
 
+  // --- Suara Mesin Genset Sintetis (WebAudio) ---
+  function aturSuaraGenset(suara, nyala) {
+    try {
+      if (nyala) {
+        if (state.genset.osc) return;
+        const ctx = suara?.c || new (window.AudioContext || window.webkitAudioContext)();
+        if (ctx.state === 'suspended') ctx.resume();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(52, ctx.currentTime);
+        const vol = ((window.UJI?.A?.vol ?? 90) / 100) * 0.045;
+        gain.gain.setValueAtTime(vol, ctx.currentTime);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        state.genset.osc = osc;
+        state.genset.gain = gain;
+      } else if (state.genset.osc) {
+        state.genset.osc.stop();
+        state.genset.osc.disconnect();
+        state.genset.gain?.disconnect();
+        state.genset.osc = null;
+        state.genset.gain = null;
+      }
+    } catch (_) {}
+  }
+
+  function buatMisiBaru() {
+    const daftar = [
+      { tipe: 'ka', teks: 'Amankan 3 kereta beruntun', target: 3, progres: 0, bonus: 15 },
+      { tipe: 'cepat', teks: 'Amankan 1 Kereta Super Cepat', target: 1, progres: 0, bonus: 20 },
+      { tipe: 'cegah', teks: 'Cegah 1 penerobos (Peluit/TOA)', target: 1, progres: 0, bonus: 15 },
+      { tipe: 'bbm', teks: 'Isi ulang BBM Genset (B)', target: 1, progres: 0, bonus: 10 },
+      { tipe: 'kopi', teks: 'Minum kopi untuk jaga fokus (C)', target: 1, progres: 0, bonus: 10 }
+    ];
+    state.misi = daftar[(Math.random() * daftar.length) | 0];
+  }
+
+  function progresMisi(game, tipe) {
+    if (!state.misi || state.misi.tipe !== tipe) return;
+    state.misi.progres++;
+    if (state.misi.progres >= state.misi.target) {
+      const b = state.misi.bonus;
+      game.skor.bonus = (game.skor.bonus || 0) + b;
+      game.ui.pesan(`MISI SELESAI: ${state.misi.teks}! (+${b} bonus)`, 5, 'baik');
+      buatMisiBaru();
+    }
+  }
+
   function resetStateSesi(isEndless) {
     state.modeEndless = isEndless;
     state.gangguan = null;
     state.penerobosAktif = null;
     state.senterNyala = false;
     state.toaCooldown = 0;
+    state.genset.nyala = false;
+    state.genset.bbm = 100;
+    state.genset.suhu = 25;
+    aturSuaraGenset(window.UJI?.suara, false);
+    state.lampuPos = true;
+    state.kipasPos = false;
+    state.kopiSisa = 3;
+    state.fokus = 100;
+    state.combo = 0;
+    buatMisiBaru();
     if (eksSenter) eksSenter.style.display = 'none';
     if (eksPadam) eksPadam.style.display = 'none';
+    if (eksPanelPos) eksPanelPos.classList.remove('buka');
     state.kaLewatSesi = 0;
     state.klbSesi = 0;
     state.penerobosSesi = 0;
@@ -559,6 +710,30 @@
       if (peluitCooldown > 0) peluitCooldown -= dt;
       if (state.toaCooldown > 0) state.toaCooldown -= dt;
 
+      // Simulasi Genset Full (BBM, Suhu, & Pemulihan PLN)
+      if (state.genset.nyala) {
+        const beban = (state.lampuPos ? 0.55 : 0.35) + (state.kipasPos ? 0.15 : 0);
+        state.genset.bbm = Math.max(0, state.genset.bbm - dt * beban);
+        state.genset.suhu = Math.min(98, state.genset.suhu + dt * 0.45);
+        if (state.genset.bbm <= 0) {
+          state.genset.nyala = false;
+          aturSuaraGenset(this.suara, false);
+          this.ui.pesan('BBM GENSET HABIS! Tekan B untuk isi ulang bahan bakar!', 6, 'buruk');
+          if (state.gangguan?.tipe === 'pln' && eksPadam) eksPadam.style.display = 'block';
+        }
+      } else {
+        state.genset.suhu = Math.max(25, state.genset.suhu - dt * 1.2);
+      }
+
+      // Simulasi Fokus / Stamina PJL (turun pelan, kipas memperlambat)
+      const turunFokus = (state.kipasPos ? 0.18 : 0.35) * dt;
+      state.fokus = Math.max(10, state.fokus - turunFokus);
+
+      // Update tampilan Misi Dinamis
+      if (eksMisi && state.misi) {
+        eksMisi.innerHTML = `<b>Misi Dinas (+${state.misi.bonus})</b>${state.misi.teks} (${state.misi.progres}/${state.misi.target})<br><small style="color:#aeb4b2">Combo: x${state.combo} · Fokus: ${Math.round(state.fokus)}% · Genset BBM: ${Math.round(state.genset.bbm)}%</small>`;
+      }
+
       // Efek getaran kamera realistis saat kereta berat / cepat melintas tepat di depan pos
       let getar = 0;
       for (const r of this.R) {
@@ -591,7 +766,13 @@
         if (r.f.lewat && !state.countedIds.has(r.id)) {
           state.countedIds.add(r.id);
           state.kaLewatSesi++;
+          state.combo++;
           stats.totalKereta++;
+          progresMisi(this, 'ka');
+          if (r.cepat) progresMisi(this, 'cepat');
+          if (state.combo >= 3) {
+            this.skor.bonus = (this.skor.bonus || 0) + 2;
+          }
           if (r.vvip) {
             stats.totalVVIP = (stats.totalVVIP || 0) + 1;
             this.skor.bonus = (this.skor.bonus || 0) + 10;
@@ -711,17 +892,170 @@
       const telpStatus = g.telp ? '<span class="eks-badge danger">TELEPON BERDERING (E)</span>' : '';
       const penerobosStatus = state.penerobosAktif ? '<span class="eks-badge danger">PENEROBOS! TIUP PELUIT (F)</span>' : '';
       const mogokAktif = g.mg.some((m) => m.st === 2) ? '<span class="eks-badge danger">KENDARAAN MOGOK DI REL!</span>' : '';
-      const plnStatus = state.gangguan?.tipe === 'pln' ? '<span class="eks-badge danger">PLN PADAM! NYALAKAN GENSET (R)</span>' : '';
+      const plnStatus = state.gangguan?.tipe === 'pln' && !state.genset.nyala ? '<span class="eks-badge danger">PLN PADAM! NYALAKAN GENSET (R)</span>' : '';
+      const gensetStatus = state.genset.nyala
+        ? `<span class="eks-badge ${state.genset.bbm < 20 ? 'danger' : 'ok'}">GENSET ON (${Math.round(state.genset.bbm)}% BBM)</span>`
+        : '';
       const vvipAktif = g.R.some((r) => r.vvip && r.k && !r.f.lewat) ? '<span class="eks-badge danger">★ KA VVIP MELINTAS!</span>' : '';
       const cepatAktif = g.R.some((r) => r.cepat && r.k && !r.f.lewat) ? '<span class="eks-badge danger">⚡ KERETA SUPER CEPAT (~210 KM/JAM)</span>' : '';
       const kaCounter = `<span class="eks-badge">${hitungPangkat(stats)} · KA: ${state.kaLewatSesi}${state.modeEndless ? ' (Endless)' : ` / ${g.R.length}`}</span>`;
 
-      eksHud.innerHTML = palangStatus + sirineStatus + plnStatus + telpStatus + vvipAktif + cepatAktif + penerobosStatus + mogokAktif + kaCounter;
+      eksHud.innerHTML = palangStatus + sirineStatus + plnStatus + gensetStatus + telpStatus + vvipAktif + cepatAktif + penerobosStatus + mogokAktif + kaCounter;
     }
 
-    // 6. Kontrol Keyboard Baru: F (Peluit) & R (Reset Panel)
+    // --- Aksi Interaktif Semua Benda di Pos ---
+    function aksiToggleGenset() {
+      if (state.genset.nyala) {
+        state.genset.nyala = false;
+        aturSuaraGenset(UJI.suara, false);
+        UJI.suara.klik(0.9);
+        game.ui.pesan('Genset dimatikan.', 3);
+        if (state.gangguan?.tipe === 'pln' && eksPadam) eksPadam.style.display = 'block';
+        return;
+      }
+      if (state.genset.bbm <= 0) {
+        game.ui.pesan('BBM Genset kosong! Tekan B untuk mengisi ulang bahan bakar dulu.', 4, 'buruk');
+        return;
+      }
+      state.genset.nyala = true;
+      aturSuaraGenset(UJI.suara, true);
+      UJI.suara.klik(1.3);
+      if (state.gangguan?.tipe === 'pln') {
+        state.gangguan = null;
+        if (eksPadam) eksPadam.style.display = 'none';
+        state.gangguanSesi++;
+        stats.totalGangguanDiperbaiki++;
+        simpanStats();
+        game.skor.bonus = (game.skor.bonus || 0) + 5;
+        game.ui.pesan('Genset menyala! Listrik pos pulih (+5 bonus).', 4, 'baik');
+      } else {
+        game.ui.pesan(`Genset dinyalakan (BBM ${Math.round(state.genset.bbm)}%).`, 3, 'baik');
+      }
+    }
+
+    function aksiIsiBBM() {
+      if (state.genset.bbm >= 99) {
+        game.ui.pesan('Tangki BBM genset sudah penuh (100%).', 2.5);
+        return;
+      }
+      state.genset.bbm = 100;
+      UJI.suara.klik(1.5);
+      progresMisi(game, 'bbm');
+      game.ui.pesan('BBM Genset berhasil diisi penuh (100%)!', 3.5, 'baik');
+    }
+
+    function aksiKopi() {
+      if (state.kopiSisa <= 0) {
+        game.ui.pesan('Kopi di meja sudah habis untuk shift ini.', 3);
+        return;
+      }
+      state.kopiSisa--;
+      state.fokus = 100;
+      UJI.suara.klik(1.2);
+      progresMisi(game, 'kopi');
+      game.ui.pesan(`Menyeruput kopi panas! Fokus kembali 100% (sisa ${state.kopiSisa} cangkir).`, 4, 'baik');
+    }
+
+    function aksiLampuPos() {
+      state.lampuPos = !state.lampuPos;
+      UJI.suara.klik(1.0);
+      game.ui.pesan(state.lampuPos ? 'Lampu dalam pos dinyalakan.' : 'Lampu dalam pos dimatikan (hemat BBM genset).', 3);
+    }
+
+    function aksiKipasPos() {
+      state.kipasPos = !state.kipasPos;
+      UJI.suara.klik(1.0);
+      game.ui.pesan(state.kipasPos ? 'Kipas angin pos dinyalakan (fokus lebih awet).' : 'Kipas angin pos dimatikan.', 3);
+    }
+
+    function aksiGentaManual() {
+      const pola = [[0, 1], [0.45, 1], [0.9, 1]];
+      try {
+        UJI.suara.genta(pola);
+        UJI.dunia.pukulGenta(pola);
+      } catch (_) {}
+      game.ui.pesan('Genta pos dibunyikan secara manual.', 2.5);
+    }
+
+    function aksiCekPPKA() {
+      const nextKA = game.R.find((r) => !r.f.lewat);
+      if (!nextKA) {
+        game.radio('Di sini PPKA. Jalur bersih, belum ada kereta berikutnya di petak jalan.');
+      } else {
+        const sisa = Math.max(0, Math.round(nextKA.t - game.t));
+        const arah = nextKA.arah > 0 ? 'Barat' : 'Timur';
+        const infoCepat = nextKA.cepat ? ' (KECEPATAN TINGGI!)' : nextKA.vvip ? ' (KA VVIP!)' : '';
+        game.radio(`PPKA lapor: ${nextKA.no} ${nextKA.nama}${infoCepat} dari arah ${arah}, estimasi melintas dalam ${sisa} detik.`);
+      }
+    }
+
+    function renderPanelPos() {
+      eksPanelPos.innerHTML = `<div class="eks-pos-card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 style="margin:0">Panel & Peralatan Pos JPL 352</h2>
+          <button class="tipis" id="eks-tutup-pos">Tutup (I)</button>
+        </div>
+        <p class="kecil" style="margin-top:4px">Semua peralatan di pos dapat digunakan langsung dari sini atau lewat tombol cepat.</p>
+        <div class="eks-stat-box" style="margin:10px 0">
+          <small>Status Genset: <b style="color:${state.genset.nyala ? '#7ee787' : '#aeb4b2'}">${state.genset.nyala ? 'MENYALA' : 'MATI'}</b> · Suhu: ${Math.round(state.genset.suhu)}°C · BBM: ${Math.round(state.genset.bbm)}%</small>
+          <div class="eks-bar"><i style="width:${state.genset.bbm}%;background:${state.genset.bbm < 20 ? '#c4231c' : '#f2b90c'}"></i></div>
+        </div>
+        <div class="eks-pos-grid">
+          <button class="eks-pos-btn ${state.genset.nyala ? 'aktif' : ''}" data-pos="genset">⚡ Genset (R)<small>${state.genset.nyala ? 'Matikan mesin' : 'Nyalakan genset'}</small></button>
+          <button class="eks-pos-btn" data-pos="bbm">⛽ Isi BBM (B)<small>Isi tangki ke 100%</small></button>
+          <button class="eks-pos-btn ${state.lampuPos ? 'aktif' : ''}" data-pos="lampu">💡 Lampu Pos (K)<small>${state.lampuPos ? 'Menyala' : 'Mati'}</small></button>
+          <button class="eks-pos-btn ${state.kipasPos ? 'aktif' : ''}" data-pos="kipas">🌀 Kipas Angin (V)<small>${state.kipasPos ? 'Menyala' : 'Mati'}</small></button>
+          <button class="eks-pos-btn" data-pos="kopi">☕ Minum Kopi (C)<small>Sisa ${state.kopiSisa} · Fokus ${Math.round(state.fokus)}%</small></button>
+          <button class="eks-pos-btn" data-pos="ppka">📻 Cek PPKA (X)<small>Tanya kereta berikutnya</small></button>
+          <button class="eks-pos-btn" data-pos="genta">🔔 Genta Manual (H)<small>Tes bunyi genta pos</small></button>
+          <button class="eks-pos-btn" data-pos="toa">📢 Pengeras TOA (G)<small>Imbauan jalan raya</small></button>
+          <button class="eks-pos-btn" data-pos="peluit">📯 Tiup Peluit (F)<small>Hentikan penerobos</small></button>
+          <button class="eks-pos-btn ${state.senterNyala ? 'aktif' : ''}" data-pos="senter">🔦 Senter Malam (L)<small>${state.senterNyala ? 'Menyala' : 'Mati'}</small></button>
+        </div>
+      </div>`;
+
+      eksPanelPos.querySelector('#eks-tutup-pos').addEventListener('click', togglePanelPos);
+      eksPanelPos.querySelectorAll('[data-pos]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const a = btn.dataset.pos;
+          if (a === 'genset') aksiToggleGenset();
+          else if (a === 'bbm') aksiIsiBBM();
+          else if (a === 'lampu') aksiLampuPos();
+          else if (a === 'kipas') aksiKipasPos();
+          else if (a === 'kopi') aksiKopi();
+          else if (a === 'ppka') aksiCekPPKA();
+          else if (a === 'genta') aksiGentaManual();
+          else if (a === 'toa') dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+          else if (a === 'peluit') dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+          else if (a === 'senter') dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyL' }));
+          renderPanelPos();
+        });
+      });
+    }
+
+    function togglePanelPos() {
+      const buka = !eksPanelPos.classList.contains('buka');
+      if (buka) {
+        document.exitPointerLock?.();
+        renderPanelPos();
+        eksPanelPos.classList.add('buka');
+      } else {
+        eksPanelPos.classList.remove('buka');
+        try { UJI.r.domElement.requestPointerLock?.()?.catch?.(() => {}); } catch (_) {}
+      }
+    }
+
+    // 6. Kontrol Keyboard Baru: I (Panel Pos), F (Peluit), G (TOA), L (Senter), R (Genset/Reset), B (BBM), C (Kopi), K (Lampu), V (Kipas), H (Genta), X (PPKA)
     addEventListener('keydown', (e) => {
       if (e.repeat || !game.jalan) return;
+
+      if (e.code === 'KeyI') { togglePanelPos(); return; }
+      if (e.code === 'KeyB') { aksiIsiBBM(); return; }
+      if (e.code === 'KeyC') { aksiKopi(); return; }
+      if (e.code === 'KeyK') { aksiLampuPos(); return; }
+      if (e.code === 'KeyV') { aksiKipasPos(); return; }
+      if (e.code === 'KeyH') { aksiGentaManual(); return; }
+      if (e.code === 'KeyX') { aksiCekPPKA(); return; }
 
       // F: Peluit Peringatan
       if (e.code === 'KeyF' && peluitCooldown <= 0) {
@@ -734,6 +1068,7 @@
           state.penerobosSesi++;
           stats.totalPenerobosDicegah++;
           simpanStats();
+          progresMisi(game, 'cegah');
           game.skor.bonus = (game.skor.bonus || 0) + 3;
           game.ui.pesan('Pengendara nekat berhenti mendengar peluit! (+3 bonus)', 4, 'baik');
         } else {
@@ -745,7 +1080,6 @@
       if (e.code === 'KeyG' && state.toaCooldown <= 0) {
         state.toaCooldown = 7;
         game.radio('PERHATIAN! Kereta api segera melintas. Harap seluruh pengendara berhenti di belakang palang pintu!', 0.95);
-        // Menertibkan kendaraan yang mendekat & mencegah penerobos
         for (const k of game.lalin.k) {
           if (!k.mogok && k.s > -32 && k.s < -6) k.v = Math.min(k.v, 2.5);
         }
@@ -755,6 +1089,7 @@
           state.penerobosSesi++;
           stats.totalPenerobosDicegah++;
           simpanStats();
+          progresMisi(game, 'cegah');
           game.skor.bonus = (game.skor.bonus || 0) + 3;
           game.ui.pesan('Pengumuman TOA berhasil menertibkan penerobos! (+3 bonus)', 4, 'baik');
         }
@@ -768,29 +1103,21 @@
         game.ui.pesan(state.senterNyala ? 'Senter dinas dinyalakan.' : 'Senter dinas dimatikan.', 2);
       }
 
-      // R: Reset Panel Listrik / Nyalakan Genset
+      // R: Reset Panel Listrik / Nyalakan & Matikan Genset Full
       if (e.code === 'KeyR') {
-        if (!state.gangguan) {
-          game.ui.pesan('Panel listrik & genset normal, tidak ada gangguan.', 2.5);
-          return;
+        if (state.gangguan && state.gangguan.tipe !== 'pln') {
+          const tipe = state.gangguan.tipe;
+          state.gangguan = null;
+          state.gangguanSesi++;
+          stats.totalGangguanDiperbaiki++;
+          simpanStats();
+          UJI.suara.klik(1.3);
+          if (tipe === 'sirine') game.sirine = true;
+          game.skor.bonus = (game.skor.bonus || 0) + 4;
+          game.ui.pesan(`Panel berhasil di-reset! Gangguan ${tipe} teratasi (+4 bonus).`, 4, 'baik');
+        } else {
+          aksiToggleGenset();
         }
-        const tipe = state.gangguan.tipe;
-        state.gangguan = null;
-        if (eksPadam) eksPadam.style.display = 'none';
-        state.gangguanSesi++;
-        stats.totalGangguanDiperbaiki++;
-        simpanStats();
-        UJI.suara.klik(1.3);
-        if (tipe === 'sirine') game.sirine = true;
-        const bonus = tipe === 'pln' ? 5 : 4;
-        game.skor.bonus = (game.skor.bonus || 0) + bonus;
-        game.ui.pesan(
-          tipe === 'pln'
-            ? `Genset cadangan menyala! Listrik pos kembali normal (+${bonus} bonus).`
-            : `Panel berhasil di-reset! Gangguan ${tipe} teratasi (+${bonus} bonus).`,
-          4,
-          'baik'
-        );
       }
     });
 
